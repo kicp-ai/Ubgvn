@@ -1,0 +1,2300 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>UNO — Traditional 2-Player Card Game</title>
+  <script src="https://cdn.tailwindcss.com/3.4.17"></script>
+  <script src="https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&display=swap" rel="stylesheet" />
+  <style>
+    :root {
+      --uno-red: #E52521;
+      --uno-yellow: #F5C400;
+      --uno-green: #009B48;
+      --uno-blue: #0065BD;
+      --uno-black: #18181B;
+      --active-glow: rgba(0, 101, 189, 0.25);
+    }
+
+    * {
+      box-sizing: border-box;
+      -webkit-tap-highlight-color: transparent;
+    }
+
+    body {
+      font-family: 'Inter', system-ui, -apple-system, sans-serif;
+      background: radial-gradient(circle at 50% 42%, #133a2c 0%, #0b241c 58%, #061410 100%);
+      color: #f8fafc;
+      min-height: 100vh;
+      overflow-x: hidden;
+      user-select: none;
+    }
+
+    /* Ambient table glow that shifts with active color */
+    #table-glow {
+      position: fixed;
+      inset: 0;
+      pointer-events: none;
+      background: radial-gradient(circle at 50% 46%, var(--active-glow) 0%, transparent 62%);
+      transition: background 0.45s ease;
+      z-index: 0;
+    }
+
+    /* Classic UNO Card Styling */
+    .uno-card {
+      position: relative;
+      width: 92px;
+      height: 138px;
+      border-radius: 13px;
+      padding: 6px;
+      background: #ffffff;
+      box-shadow: 0 8px 20px rgba(0, 0, 0, 0.42), 0 2px 5px rgba(0, 0, 0, 0.3);
+      transition: transform 0.2s cubic-bezier(0.22, 1, 0.36, 1), box-shadow 0.2s ease, opacity 0.2s ease, filter 0.2s ease;
+      flex-shrink: 0;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+
+    @media (max-width: 640px) {
+      .uno-card {
+        width: 74px;
+        height: 112px;
+        border-radius: 10px;
+        padding: 4.5px;
+      }
+    }
+
+    .uno-card-sm {
+      width: 50px;
+      height: 76px;
+      border-radius: 8px;
+      padding: 3.5px;
+    }
+
+    @media (max-width: 640px) {
+      .uno-card-sm {
+        width: 40px;
+        height: 62px;
+        border-radius: 7px;
+        padding: 3px;
+      }
+    }
+
+    .uno-card-inner {
+      position: relative;
+      width: 100%;
+      height: 100%;
+      border-radius: 8px;
+      overflow: hidden;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+
+    .uno-card-sm .uno-card-inner {
+      border-radius: 5px;
+    }
+
+    .card-red .uno-card-inner { background: linear-gradient(145deg, #f43b37 0%, #d41c18 100%); }
+    .card-yellow .uno-card-inner { background: linear-gradient(145deg, #ffd82b 0%, #eab300 100%); }
+    .card-green .uno-card-inner { background: linear-gradient(145deg, #10b45c 0%, #00853d 100%); }
+    .card-blue .uno-card-inner { background: linear-gradient(145deg, #167ee0 0%, #0054a3 100%); }
+    .card-wild .uno-card-inner { background: linear-gradient(145deg, #27272a 0%, #09090b 100%); }
+
+    /* Classic UNO tilted white oval */
+    .uno-oval {
+      position: absolute;
+      width: 86%;
+      height: 66%;
+      border: 3px solid rgba(255, 255, 255, 0.92);
+      border-radius: 50%;
+      transform: rotate(-28deg);
+      pointer-events: none;
+    }
+
+    .uno-card-back .uno-card-inner {
+      background: linear-gradient(145deg, #1f1f23 0%, #0c0c0e 100%);
+    }
+
+    .uno-card-back .uno-back-oval {
+      position: absolute;
+      width: 86%;
+      height: 62%;
+      background: linear-gradient(145deg, #ee2e2a 0%, #c81915 100%);
+      border-radius: 50%;
+      transform: rotate(-28deg);
+      box-shadow: inset 0 0 0 2px rgba(255,255,255,0.18);
+    }
+
+    .uno-back-logo {
+      position: relative;
+      z-index: 2;
+      font-weight: 900;
+      font-style: italic;
+      letter-spacing: -0.04em;
+      color: #ffde33;
+      text-shadow: 2px 2px 0 #111, -1px -1px 0 #111, 1px -1px 0 #111, -1px 1px 0 #111;
+      transform: rotate(-16deg);
+      font-size: 1.35rem;
+    }
+
+    .uno-card-sm .uno-back-logo {
+      font-size: 0.72rem;
+      text-shadow: 1px 1px 0 #111;
+    }
+
+    .uno-center {
+      position: relative;
+      z-index: 2;
+      font-weight: 900;
+      font-style: italic;
+      font-size: 2.65rem;
+      line-height: 1;
+      color: #ffffff;
+      text-shadow: 3px 3px 0 rgba(0, 0, 0, 0.72), -1px -1px 0 rgba(0, 0, 0, 0.45);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+
+    @media (max-width: 640px) {
+      .uno-center {
+        font-size: 2.05rem;
+        text-shadow: 2px 2px 0 rgba(0, 0, 0, 0.72);
+      }
+    }
+
+    .uno-corner {
+      position: absolute;
+      z-index: 2;
+      font-weight: 900;
+      font-style: italic;
+      font-size: 0.92rem;
+      line-height: 1;
+      color: #ffffff;
+      text-shadow: 1.5px 1.5px 0 rgba(0, 0, 0, 0.65);
+    }
+
+    @media (max-width: 640px) {
+      .uno-corner {
+        font-size: 0.76rem;
+      }
+    }
+
+    .uno-corner-tl { top: 6px; left: 7px; }
+    .uno-corner-br { bottom: 6px; right: 7px; transform: rotate(180deg); }
+
+    .uno-underline {
+      text-decoration: underline;
+      text-underline-offset: 2px;
+    }
+
+    /* Interactive hand card states */
+    .hand-card {
+      cursor: pointer;
+      margin-left: -24px;
+      position: relative;
+    }
+    .hand-card:first-child {
+      margin-left: 0;
+    }
+    @media (max-width: 640px) {
+      .hand-card {
+        margin-left: -20px;
+      }
+    }
+
+    .hand-card.playable {
+      z-index: 2;
+      box-shadow: 0 10px 24px rgba(0, 0, 0, 0.5), 0 0 0 2.5px rgba(255, 255, 255, 0.85);
+    }
+
+    .hand-card.playable:hover,
+    .hand-card.playable:focus-visible {
+      transform: translateY(-22px) scale(1.06);
+      z-index: 30;
+      outline: none;
+      box-shadow: 0 20px 34px rgba(0, 0, 0, 0.6), 0 0 0 3px #fde047;
+    }
+
+    .hand-card.unplayable {
+      filter: brightness(0.68) saturate(0.8);
+      transform: translateY(6px);
+      cursor: not-allowed;
+    }
+
+    .hand-card.just-drawn {
+      animation: popDraw 0.35s cubic-bezier(0.22, 1, 0.36, 1);
+      box-shadow: 0 12px 28px rgba(0, 0, 0, 0.55), 0 0 0 3px #38bdf8;
+    }
+
+    @keyframes popDraw {
+      0% { transform: translateY(-34px) scale(0.88); opacity: 0.4; }
+      100% { transform: translateY(0) scale(1); opacity: 1; }
+    }
+
+    @keyframes discardPop {
+      0% { transform: scale(1.22) rotate(0deg); opacity: 0.5; }
+      100% { transform: scale(1) rotate(var(--rot, 0deg)); opacity: 1; }
+    }
+
+    .discard-anim {
+      animation: discardPop 0.28s cubic-bezier(0.22, 1, 0.36, 1);
+    }
+
+    @keyframes shake {
+      0%, 100% { transform: translateX(0); }
+      25% { transform: translateX(-6px); }
+      75% { transform: translateX(6px); }
+    }
+    .shake-anim {
+      animation: shake 0.25s ease-in-out;
+    }
+
+    @keyframes pulseUno {
+      0%, 100% { transform: scale(1); box-shadow: 0 0 0 0 rgba(239, 68, 68, 0.7); }
+      50% { transform: scale(1.05); box-shadow: 0 0 0 12px rgba(239, 68, 68, 0); }
+    }
+    .uno-pulse {
+      animation: pulseUno 1.3s infinite;
+    }
+
+    /* Draw pile stack effect */
+    .draw-pile-btn {
+      position: relative;
+      cursor: pointer;
+    }
+    .draw-pile-btn::before,
+    .draw-pile-btn::after {
+      content: '';
+      position: absolute;
+      inset: 0;
+      border-radius: 13px;
+      background: #e2e8f0;
+      border: 1px solid #94a3b8;
+      z-index: -1;
+    }
+    .draw-pile-btn::before { transform: translate(-4px, 4px); }
+    .draw-pile-btn::after { transform: translate(-8px, 8px); opacity: 0.7; }
+    .draw-pile-btn:hover:not(:disabled) .uno-card {
+      transform: translateY(-5px) scale(1.03);
+    }
+    .draw-pile-btn:disabled {
+      cursor: default;
+      opacity: 0.72;
+    }
+
+    /* Custom subtle scrollbar for large hands */
+    .hand-scroll::-webkit-scrollbar {
+      height: 6px;
+    }
+    .hand-scroll::-webkit-scrollbar-track {
+      background: rgba(255, 255, 255, 0.06);
+      border-radius: 999px;
+    }
+    .hand-scroll::-webkit-scrollbar-thumb {
+      background: rgba(255, 255, 255, 0.24);
+      border-radius: 999px;
+    }
+
+    .wild-quad {
+      width: 52px;
+      height: 66px;
+      border-radius: 50%;
+      transform: rotate(-28deg);
+      overflow: hidden;
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      grid-template-rows: 1fr 1fr;
+      border: 3px solid #fff;
+      box-shadow: 0 3px 10px rgba(0,0,0,0.45);
+    }
+    @media (max-width: 640px) {
+      .wild-quad { width: 40px; height: 52px; border-width: 2.5px; }
+    }
+  </style>
+</head>
+<body class="flex flex-col min-h-screen">
+  <div id="table-glow"></div>
+
+  <!-- Top Navigation & Scoreboard -->
+  <header class="relative z-10 w-full border-b border-white/10 bg-black/30 backdrop-blur-md">
+    <div class="max-w-5xl mx-auto px-3 sm:px-5 py-2.5 flex items-center justify-between gap-2 flex-wrap">
+      <div class="flex items-center gap-2.5">
+        <div class="px-2.5 py-1 rounded-lg bg-gradient-to-br from-red-600 to-red-700 border border-yellow-300/60 shadow-md">
+          <span class="font-black italic tracking-tight text-yellow-300 text-base sm:text-lg drop-shadow">UNO</span>
+        </div>
+        <div class="flex flex-col leading-tight">
+          <span id="mode-label" class="text-xs sm:text-sm font-bold text-white">2-Player Pass &amp; Play</span>
+          <span id="round-label" class="text-[11px] text-emerald-200/80">Round 1 &middot; First to 500 pts</span>
+        </div>
+      </div>
+
+      <!-- Scoreboard Pill -->
+      <div class="flex items-center gap-2 bg-white/10 border border-white/15 rounded-full px-3 py-1 text-xs sm:text-sm">
+        <div class="flex items-center gap-1.5">
+          <span id="score-p1-name" class="font-semibold text-emerald-200 max-w-[80px] truncate">Player 1</span>
+          <span id="score-p1-val" class="font-black text-white bg-black/35 px-2 py-0.5 rounded-full">0</span>
+        </div>
+        <span class="text-white/40 font-bold">vs</span>
+        <div class="flex items-center gap-1.5">
+          <span id="score-p2-name" class="font-semibold text-amber-200 max-w-[80px] truncate">Player 2</span>
+          <span id="score-p2-val" class="font-black text-white bg-black/35 px-2 py-0.5 rounded-full">0</span>
+        </div>
+      </div>
+
+      <!-- Utility Buttons -->
+      <div class="flex items-center gap-1.5">
+        <button id="btn-sound" type="button" title="Toggle Sound" class="px-2.5 py-1.5 rounded-lg bg-white/10 hover:bg-white/20 text-xs font-semibold text-white transition flex items-center gap-1">
+          <span id="sound-icon">🔊</span>
+          <span class="hidden sm:inline" id="sound-text">Sound</span>
+        </button>
+        <button id="btn-rules" type="button" class="px-2.5 py-1.5 rounded-lg bg-white/10 hover:bg-white/20 text-xs font-semibold text-white transition">
+          Rules
+        </button>
+        <button id="btn-new-game" type="button" class="px-2.5 py-1.5 rounded-lg bg-amber-400 hover:bg-amber-300 text-slate-950 text-xs font-bold transition shadow">
+          New Game
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <!-- Main Tabletop -->
+  <main class="relative z-10 flex-1 flex flex-col justify-between max-w-5xl w-full mx-auto px-3 sm:px-5 py-3 sm:py-4 gap-3">
+    <!-- Opponent Zone -->
+    <section class="flex flex-col items-center gap-2">
+      <div class="flex items-center justify-center gap-2.5 flex-wrap">
+        <div id="opp-badge" class="flex items-center gap-2 px-3 py-1 rounded-full bg-black/35 border border-white/15 text-xs sm:text-sm">
+          <span id="opp-turn-dot" class="w-2.5 h-2.5 rounded-full bg-slate-500"></span>
+          <span id="opp-name" class="font-bold text-white">Player 2</span>
+          <span id="opp-card-count" class="text-emerald-200/90 font-semibold">7 cards</span>
+        </div>
+        <span id="opp-uno-badge" class="hidden px-2.5 py-0.5 rounded-full bg-red-600 text-yellow-200 text-xs font-black italic tracking-wide shadow">UNO!</span>
+        <button id="btn-catch-uno" type="button" class="hidden px-3 py-1 rounded-full bg-rose-500 hover:bg-rose-400 text-white text-xs font-extrabold shadow-lg uno-pulse transition">
+          CATCH! (+2)
+        </button>
+      </div>
+
+      <!-- Opponent Card Backs -->
+      <div id="opp-hand" class="flex items-center justify-center flex-wrap gap-0.5 max-w-full min-h-[68px] px-2"></div>
+    </section>
+
+    <!-- Center Play Arena -->
+    <section class="flex flex-col items-center justify-center gap-3 my-auto py-1">
+      <!-- Status / Event Banner -->
+      <div id="status-banner" class="px-4 py-1.5 rounded-full bg-black/45 border border-white/15 text-xs sm:text-sm font-semibold text-white text-center shadow-lg max-w-xl">
+        Player 1's turn — Match color, number, or symbol
+      </div>
+
+      <!-- Draw Pile + Discard Pile + Active Color -->
+      <div class="flex items-center justify-center gap-6 sm:gap-10 py-2">
+        <!-- Draw Pile -->
+        <div class="flex flex-col items-center gap-2">
+          <button id="btn-draw-pile" type="button" class="draw-pile-btn focus:outline-none group" aria-label="Draw a card">
+            <div class="uno-card uno-card-back">
+              <div class="uno-card-inner">
+                <div class="uno-back-oval"></div>
+                <div class="uno-back-logo">UNO</div>
+              </div>
+            </div>
+          </button>
+          <div class="text-[11px] sm:text-xs font-semibold text-emerald-100/85 bg-black/35 px-2.5 py-0.5 rounded-full border border-white/10">
+            Draw (<span id="deck-count">93</span>)
+          </div>
+        </div>
+
+        <!-- Active Color & Direction Indicator -->
+        <div class="flex flex-col items-center gap-2">
+          <div id="active-color-ring" class="w-14 h-14 sm:w-16 sm:h-16 rounded-full border-4 border-white/85 shadow-xl flex items-center justify-center transition-colors duration-300" style="background: var(--uno-blue);">
+            <span id="active-color-label" class="text-[11px] sm:text-xs font-black uppercase tracking-wider text-white drop-shadow">BLUE</span>
+          </div>
+          <span class="text-[10px] sm:text-[11px] uppercase tracking-wider font-bold text-white/65">Active Color</span>
+        </div>
+
+        <!-- Discard Pile -->
+        <div class="flex flex-col items-center gap-2">
+          <div id="discard-slot" class="relative flex items-center justify-center">
+            <!-- Rendered dynamically -->
+          </div>
+          <div class="text-[11px] sm:text-xs font-semibold text-emerald-100/85 bg-black/35 px-2.5 py-0.5 rounded-full border border-white/10">
+            Discard (<span id="discard-count">1</span>)
+          </div>
+        </div>
+      </div>
+
+      <!-- Action Bar (UNO Button + Drawn Card Pass Button) -->
+      <div class="flex items-center justify-center gap-3 min-h-[42px] flex-wrap">
+        <button id="btn-uno" type="button" class="hidden px-5 py-2 rounded-full bg-gradient-to-r from-red-600 to-amber-500 hover:from-red-500 hover:to-amber-400 text-white font-black italic tracking-wider text-sm shadow-xl border-2 border-yellow-200 uno-pulse transition">
+          SHOUT UNO!
+        </button>
+        <button id="btn-keep-pass" type="button" class="hidden px-4 py-2 rounded-full bg-slate-800/90 hover:bg-slate-700 text-white text-xs sm:text-sm font-bold border border-white/25 shadow-lg transition">
+          Keep Drawn Card &amp; Pass Turn
+        </button>
+      </div>
+    </section>
+
+    <!-- Active Player Hand Zone -->
+    <section class="flex flex-col items-center gap-2 pb-1">
+      <div class="flex items-center justify-between w-full max-w-3xl px-2 text-xs sm:text-sm">
+        <div class="flex items-center gap-2">
+          <span id="active-turn-dot" class="w-2.5 h-2.5 rounded-full bg-emerald-400 shadow-[0_0_8px_#34d399]"></span>
+          <span id="active-name" class="font-extrabold text-white">Player 1</span>
+          <span id="active-card-count" class="text-emerald-200/90 font-semibold">7 cards</span>
+          <span id="active-uno-badge" class="hidden px-2 py-0.5 rounded-full bg-red-600 text-yellow-200 text-[11px] font-black italic">UNO!</span>
+        </div>
+        <div class="flex items-center gap-2">
+          <button id="btn-sort-hand" type="button" class="px-2.5 py-1 rounded-lg bg-white/10 hover:bg-white/20 text-xs font-semibold text-white/90 transition">
+            Sort Hand
+          </button>
+        </div>
+      </div>
+
+      <div id="player-hand-wrap" class="w-full max-w-4xl bg-black/25 border border-white/10 rounded-2xl px-4 pt-6 pb-4 overflow-x-auto hand-scroll">
+        <div id="player-hand" class="flex items-end justify-center min-w-max mx-auto px-4"></div>
+      </div>
+    </section>
+  </main>
+
+  <!-- Toast Notification -->
+  <div id="toast" class="fixed bottom-4 right-4 z-50 pointer-events-none opacity-0 translate-y-3 transition-all duration-300 bg-slate-900/95 border border-white/20 text-white text-xs sm:text-sm font-semibold px-4 py-2.5 rounded-xl shadow-2xl max-w-xs">
+  </div>
+
+  <!-- MODAL 1: Start / Mode Setup -->
+  <div id="modal-setup" class="fixed inset-0 z-40 bg-black/75 backdrop-blur-sm flex items-center justify-center p-4">
+    <div class="w-full max-w-md bg-slate-900 border border-white/15 rounded-2xl p-6 shadow-2xl">
+      <div class="flex items-center gap-3 mb-4">
+        <div class="px-3 py-1.5 rounded-xl bg-gradient-to-br from-red-600 to-red-700 border-2 border-yellow-300 shadow">
+          <span class="font-black italic text-yellow-300 text-2xl">UNO</span>
+        </div>
+        <div>
+          <h1 class="text-xl font-extrabold text-white">Traditional 2-Player UNO</h1>
+          <p class="text-xs text-slate-300">Official 108-card deck, classic colors &amp; 2-player rules</p>
+        </div>
+      </div>
+
+      <div class="space-y-4">
+        <div>
+          <label class="block text-xs font-bold uppercase tracking-wider text-slate-400 mb-2">Game Mode</label>
+          <div class="grid grid-cols-3 gap-2">
+            <button id="mode-pvp" type="button" class="mode-opt p-2.5 rounded-xl border-2 border-amber-400 bg-amber-400/15 text-left transition">
+              <div class="text-xs sm:text-sm font-bold text-white">2 Players</div>
+              <div class="text-[10px] sm:text-[11px] text-slate-300 mt-0.5">Pass &amp; Play on this device</div>
+            </button>
+            <button id="mode-ai" type="button" class="mode-opt p-2.5 rounded-xl border-2 border-white/15 bg-white/5 hover:bg-white/10 text-left transition">
+              <div class="text-xs sm:text-sm font-bold text-white">vs. Smart AI</div>
+              <div class="text-[10px] sm:text-[11px] text-slate-300 mt-0.5">Solo 2-player match</div>
+            </button>
+            <button id="mode-online" type="button" class="mode-opt p-2.5 rounded-xl border-2 border-white/15 bg-white/5 hover:bg-white/10 text-left transition">
+              <div class="text-xs sm:text-sm font-bold text-emerald-300">2 Phones</div>
+              <div class="text-[10px] sm:text-[11px] text-slate-300 mt-0.5">Link &amp; Code</div>
+            </button>
+          </div>
+        </div>
+
+        <div id="local-setup-fields" class="space-y-4">
+          <div class="grid grid-cols-2 gap-3">
+            <div>
+              <label for="input-p1" class="block text-xs font-semibold text-slate-300 mb-1">Player 1 Name</label>
+              <input id="input-p1" type="text" value="Player 1" maxlength="16" class="w-full px-3 py-2 rounded-lg bg-slate-800 border border-white/15 text-sm text-white focus:outline-none focus:border-amber-400" />
+            </div>
+            <div>
+              <label for="input-p2" class="block text-xs font-semibold text-slate-300 mb-1" id="label-p2">Player 2 Name</label>
+              <input id="input-p2" type="text" value="Player 2" maxlength="16" class="w-full px-3 py-2 rounded-lg bg-slate-800 border border-white/15 text-sm text-white focus:outline-none focus:border-amber-400" />
+            </div>
+          </div>
+
+          <div id="privacy-option-row" class="flex items-center justify-between bg-white/5 border border-white/10 rounded-xl px-3.5 py-2.5">
+            <div>
+              <div class="text-xs font-bold text-white">Privacy Handoff Screen</div>
+              <div class="text-[11px] text-slate-400">Hides cards between turns in Pass &amp; Play</div>
+            </div>
+            <input id="toggle-privacy" type="checkbox" checked class="w-4 h-4 accent-amber-400 cursor-pointer" />
+          </div>
+
+          <button id="btn-start-match" type="button" class="w-full py-3 rounded-xl bg-gradient-to-r from-amber-400 to-yellow-400 hover:from-amber-300 hover:to-yellow-300 text-slate-950 font-black text-sm tracking-wide shadow-lg transition">
+            Deal 7 Cards &amp; Start
+          </button>
+        </div>
+
+        <!-- Online 2-Phone Multiplayer Panel -->
+        <div id="online-setup-fields" class="hidden space-y-3.5">
+          <div>
+            <label for="input-online-name" class="block text-xs font-semibold text-slate-300 mb-1">Your Name</label>
+            <input id="input-online-name" type="text" value="Player 1" maxlength="16" class="w-full px-3 py-2 rounded-lg bg-slate-800 border border-white/15 text-sm text-white focus:outline-none focus:border-emerald-400" />
+          </div>
+
+          <div class="grid grid-cols-2 gap-2">
+            <button id="tab-host-room" type="button" class="py-2 rounded-lg bg-emerald-500/20 border border-emerald-400 text-emerald-200 text-xs font-bold transition">
+              Create Room
+            </button>
+            <button id="tab-join-room" type="button" class="py-2 rounded-lg bg-white/5 border border-white/15 text-slate-300 hover:bg-white/10 text-xs font-bold transition">
+              Join with Code
+            </button>
+          </div>
+
+          <!-- Host View -->
+          <div id="panel-host-room" class="space-y-3">
+            <button id="btn-create-room" type="button" class="w-full py-3 rounded-xl bg-gradient-to-r from-emerald-400 to-teal-400 hover:from-emerald-300 hover:to-teal-300 text-slate-950 font-black text-sm shadow-lg transition">
+              Generate Room Code &amp; Link
+            </button>
+
+            <div id="host-room-info" class="hidden bg-black/40 border border-emerald-400/35 rounded-xl p-3.5 space-y-2.5 text-center">
+              <div class="text-[11px] uppercase tracking-wider text-slate-400 font-bold">Room Code</div>
+              <div id="host-room-code" class="text-2xl font-black tracking-[0.25em] text-amber-300 select-all">------</div>
+              <div class="grid grid-cols-2 gap-2 pt-1">
+                <button id="btn-copy-code" type="button" class="py-2 px-2 rounded-lg bg-white/10 hover:bg-white/20 text-white text-xs font-bold transition">
+                  Copy Code
+                </button>
+                <button id="btn-copy-link" type="button" class="py-2 px-2 rounded-lg bg-emerald-500 hover:bg-emerald-400 text-slate-950 text-xs font-extrabold transition">
+                  Copy Invite Link
+                </button>
+              </div>
+              <div id="host-status" class="text-xs text-emerald-200/90 flex items-center justify-center gap-2 pt-1">
+                <span class="w-2 h-2 rounded-full bg-emerald-400 animate-pulse"></span>
+                <span>Waiting for Player 2 to join...</span>
+              </div>
+            </div>
+          </div>
+
+          <!-- Join View -->
+          <div id="panel-join-room" class="hidden space-y-3">
+            <div>
+              <label for="input-room-code" class="block text-xs font-semibold text-slate-300 mb-1">Enter 6-Letter Room Code</label>
+              <input id="input-room-code" type="text" placeholder="e.g. K7P2MX" maxlength="8" class="w-full px-3 py-2.5 rounded-lg bg-slate-800 border border-white/15 text-base font-black tracking-[0.2em] uppercase text-center text-amber-300 focus:outline-none focus:border-emerald-400" />
+            </div>
+            <button id="btn-join-room" type="button" class="w-full py-3 rounded-xl bg-gradient-to-r from-amber-400 to-yellow-400 hover:from-amber-300 hover:to-yellow-300 text-slate-950 font-black text-sm shadow-lg transition">
+              Join Room &amp; Play
+            </button>
+            <div id="join-status" class="hidden text-xs text-center text-emerald-200"></div>
+          </div>
+
+          <p id="online-error" class="hidden text-xs text-rose-300 bg-rose-950/50 border border-rose-500/30 rounded-lg p-2.5 text-center"></p>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- MODAL 2: Privacy Handoff Overlay (Pass & Play) -->
+  <div id="modal-handoff" class="hidden fixed inset-0 z-40 bg-slate-950/95 backdrop-blur-md flex items-center justify-center p-4">
+    <div class="w-full max-w-sm bg-slate-900 border border-white/15 rounded-2xl p-6 text-center shadow-2xl">
+      <div class="w-14 h-14 mx-auto mb-3 rounded-full bg-emerald-500/20 border border-emerald-400/40 flex items-center justify-center text-2xl">
+        🃏
+      </div>
+      <h2 id="handoff-title" class="text-xl font-black text-white">Pass to Player 2</h2>
+      <p id="handoff-sub" class="text-xs sm:text-sm text-slate-300 mt-1.5 mb-5">Make sure the other player isn't peeking, then reveal your hand.</p>
+      <button id="btn-reveal-hand" type="button" class="w-full py-3 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-black text-sm shadow-lg transition">
+        Reveal My Hand
+      </button>
+    </div>
+  </div>
+
+  <!-- MODAL 3: Wild Color Picker -->
+  <div id="modal-color" class="hidden fixed inset-0 z-40 bg-black/70 backdrop-blur-sm flex items-center justify-center p-4">
+    <div class="w-full max-w-xs bg-slate-900 border border-white/15 rounded-2xl p-5 text-center shadow-2xl">
+      <h2 class="text-lg font-extrabold text-white mb-1">Choose Active Color</h2>
+      <p class="text-xs text-slate-400 mb-4">Select the color to continue play</p>
+      <div class="grid grid-cols-2 gap-3">
+        <button data-color="red" type="button" class="color-choice py-5 rounded-xl font-black text-white shadow-lg hover:scale-105 transition" style="background: var(--uno-red);">RED</button>
+        <button data-color="yellow" type="button" class="color-choice py-5 rounded-xl font-black text-slate-950 shadow-lg hover:scale-105 transition" style="background: var(--uno-yellow);">YELLOW</button>
+        <button data-color="green" type="button" class="color-choice py-5 rounded-xl font-black text-white shadow-lg hover:scale-105 transition" style="background: var(--uno-green);">GREEN</button>
+        <button data-color="blue" type="button" class="color-choice py-5 rounded-xl font-black text-white shadow-lg hover:scale-105 transition" style="background: var(--uno-blue);">BLUE</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- MODAL 4: Wild Draw Four Challenge -->
+  <div id="modal-challenge" class="hidden fixed inset-0 z-40 bg-black/80 backdrop-blur-sm flex items-center justify-center p-4">
+    <div class="w-full max-w-md bg-slate-900 border border-white/15 rounded-2xl p-6 text-center shadow-2xl">
+      <div class="inline-block px-3 py-1 rounded-full bg-rose-600/30 border border-rose-400/50 text-rose-200 text-xs font-bold mb-2">WILD DRAW FOUR (+4)</div>
+      <h2 id="challenge-title" class="text-lg font-extrabold text-white">Player 1 played Wild +4!</h2>
+      <p id="challenge-desc" class="text-xs sm:text-sm text-slate-300 mt-1.5 mb-5">
+        New color is <strong class="text-white">BLUE</strong>. Do you accept drawing 4 cards, or challenge whether they had a matching color card?
+      </p>
+
+      <div id="challenge-actions" class="grid grid-cols-2 gap-3">
+        <button id="btn-accept-w4" type="button" class="py-3 px-3 rounded-xl bg-slate-800 hover:bg-slate-700 border border-white/15 text-white font-bold text-xs sm:text-sm transition">
+          Accept (+4 Cards)
+        </button>
+        <button id="btn-challenge-w4" type="button" class="py-3 px-3 rounded-xl bg-rose-600 hover:bg-rose-500 text-white font-extrabold text-xs sm:text-sm shadow-lg transition">
+          Challenge!
+        </button>
+      </div>
+
+      <div id="challenge-result" class="hidden mt-4 pt-4 border-t border-white/10">
+        <p id="challenge-verdict" class="text-sm font-bold text-amber-300 mb-3"></p>
+        <div id="challenge-hand-preview" class="flex items-center justify-center flex-wrap gap-1.5 mb-4"></div>
+        <button id="btn-challenge-continue" type="button" class="w-full py-2.5 rounded-xl bg-amber-400 hover:bg-amber-300 text-slate-950 font-black text-sm transition">
+          Continue
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- MODAL 5: Round Over / Match Winner -->
+  <div id="modal-round-over" class="hidden fixed inset-0 z-40 bg-black/80 backdrop-blur-sm flex items-center justify-center p-4">
+    <div class="w-full max-w-md bg-slate-900 border border-white/15 rounded-2xl p-6 text-center shadow-2xl">
+      <div class="text-4xl mb-2">🏆</div>
+      <h2 id="winner-title" class="text-2xl font-black text-amber-300">Player 1 Wins the Round!</h2>
+      <p id="winner-points" class="text-sm text-slate-200 mt-1 mb-4">+65 points earned from opponent's remaining cards</p>
+
+      <div class="bg-black/35 border border-white/10 rounded-xl p-3.5 mb-5 text-xs sm:text-sm">
+        <div class="flex justify-between items-center py-1">
+          <span id="ro-p1-name" class="font-semibold text-emerald-200">Player 1</span>
+          <span id="ro-p1-score" class="font-black text-white">65 pts</span>
+        </div>
+        <div class="flex justify-between items-center py-1 border-t border-white/10 mt-1 pt-2">
+          <span id="ro-p2-name" class="font-semibold text-amber-200">Player 2</span>
+          <span id="ro-p2-score" class="font-black text-white">0 pts</span>
+        </div>
+      </div>
+
+      <div class="flex gap-2.5">
+        <button id="btn-next-round" type="button" class="flex-1 py-3 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-black text-sm shadow-lg transition">
+          Next Round
+        </button>
+        <button id="btn-restart-match" type="button" class="px-4 py-3 rounded-xl bg-white/10 hover:bg-white/20 text-white font-bold text-sm transition">
+          New Match
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- MODAL 6: Traditional Rules -->
+  <div id="modal-rules" class="hidden fixed inset-0 z-40 bg-black/75 backdrop-blur-sm flex items-center justify-center p-4">
+    <div class="w-full max-w-lg max-h-[85vh] overflow-y-auto bg-slate-900 border border-white/15 rounded-2xl p-6 shadow-2xl">
+      <div class="flex items-center justify-between mb-3">
+        <h2 class="text-lg font-extrabold text-white">Traditional 2-Player UNO Rules</h2>
+        <button id="btn-close-rules" type="button" class="w-8 h-8 rounded-lg bg-white/10 hover:bg-white/20 text-white font-bold">✕</button>
+      </div>
+      <div class="space-y-3 text-xs sm:text-sm text-slate-300 leading-relaxed">
+        <p><strong class="text-white">Deck (108 Cards):</strong> Red, Yellow, Green, and Blue — each has one 0, two each of 1–9, two Skip, two Reverse, and two Draw Two (+2). Plus four Wild and four Wild Draw Four (+4) cards.</p>
+        <p><strong class="text-white">Playing a Turn:</strong> Match the top Discard card by color, number, or symbol — or play any Wild card. If you can't (or choose not to) play, draw 1 card from the Draw Pile. If that drawn card is playable, you may play it immediately or keep it and pass.</p>
+        <p><strong class="text-amber-300">2-Player Special Rule (Reverse):</strong> In traditional 2-player UNO, <strong>Reverse acts like a Skip</strong> — you immediately get another turn!</p>
+        <p><strong class="text-white">Skip &amp; Draw Two (+2):</strong> Skip skips your opponent so you play again. Draw Two forces your opponent to draw 2 cards and lose their turn.</p>
+        <p><strong class="text-white">Wild &amp; Wild Draw Four (+4):</strong> Wild lets you pick the active color. Wild +4 lets you pick the color and makes your opponent draw 4 cards and skip their turn. Officially, you should only play Wild +4 if you have no cards matching the current color — your opponent can <strong>Challenge</strong>! If guilty, you draw 4; if innocent, the challenger draws 6.</p>
+        <p><strong class="text-white">Calling "UNO!":</strong> When going down to 1 card, press <strong>SHOUT UNO!</strong> If you forget, your opponent can press <strong>CATCH! (+2)</strong> before their next play to give you a 2-card penalty.</p>
+        <p><strong class="text-white">Scoring:</strong> First player to empty their hand wins the round and scores the value of cards left in the opponent's hand (0–9 = face value, Action = 20 pts, Wild / +4 = 50 pts). First to 500 points wins the match!</p>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    (() => {
+      // --- Audio Synthesizer (Web Audio API) ---
+      let audioCtx = null;
+      let soundEnabled = true;
+
+      function ensureAudio() {
+        if (!soundEnabled) return null;
+        if (!audioCtx) {
+          const AC = window.AudioContext || window.webkitAudioContext;
+          if (AC) audioCtx = new AC();
+        }
+        if (audioCtx && audioCtx.state === 'suspended') {
+          audioCtx.resume().catch(() => {});
+        }
+        return audioCtx;
+      }
+
+      function playTone(freq, duration = 0.1, type = 'sine', gainVal = 0.12, delay = 0) {
+        const ctx = ensureAudio();
+        if (!ctx) return;
+        const now = ctx.currentTime + delay;
+        const osc = ctx.createOscillator();
+        const gain = ctx.createGain();
+        osc.type = type;
+        osc.frequency.setValueAtTime(freq, now);
+        gain.gain.setValueAtTime(0.001, now);
+        gain.gain.exponentialRampToValueAtTime(gainVal, now + 0.015);
+        gain.gain.exponentialRampToValueAtTime(0.0001, now + duration);
+        osc.connect(gain);
+        gain.connect(ctx.destination);
+        osc.start(now);
+        osc.stop(now + duration + 0.02);
+      }
+
+      const SFX = {
+        playCard() { playTone(380, 0.07, 'triangle', 0.13); playTone(520, 0.08, 'sine', 0.08, 0.03); },
+        drawCard() { playTone(260, 0.08, 'sine', 0.1); playTone(310, 0.07, 'triangle', 0.07, 0.04); },
+        special() { playTone(523, 0.09, 'triangle', 0.13); playTone(659, 0.1, 'triangle', 0.13, 0.06); playTone(784, 0.14, 'sine', 0.12, 0.12); },
+        wild() { playTone(440, 0.1, 'sine', 0.12); playTone(554, 0.1, 'sine', 0.12, 0.07); playTone(659, 0.12, 'sine', 0.12, 0.14); playTone(880, 0.18, 'triangle', 0.13, 0.21); },
+        uno() { playTone(587, 0.1, 'square', 0.08); playTone(880, 0.22, 'triangle', 0.15, 0.09); },
+        penalty() { playTone(220, 0.14, 'sawtooth', 0.09); playTone(165, 0.2, 'sawtooth', 0.09, 0.12); },
+        win() {
+          [523, 659, 784, 1046].forEach((f, i) => playTone(f, 0.22, 'triangle', 0.14, i * 0.09));
+        }
+      };
+
+      // --- Constants ---
+      const COLORS = ['red', 'yellow', 'green', 'blue'];
+      const COLOR_HEX = {
+        red: '#E52521',
+        yellow: '#F5C400',
+        green: '#009B48',
+        blue: '#0065BD'
+      };
+      const COLOR_GLOW = {
+        red: 'rgba(229, 37, 33, 0.28)',
+        yellow: 'rgba(245, 196, 0, 0.24)',
+        green: 'rgba(0, 155, 72, 0.28)',
+        blue: 'rgba(0, 101, 189, 0.28)'
+      };
+      const TARGET_SCORE = 500;
+
+      // --- Online PeerJS State ---
+      const net = {
+        peer: null,
+        conn: null,
+        role: null, // 'host' (player 0) or 'guest' (player 1)
+        roomCode: '',
+        connected: false,
+        guestView: null // sanitized snapshot received by guest
+      };
+
+      // --- Game State ---
+      const state = {
+        mode: 'pvp', // 'pvp', 'ai', or 'online'
+        privacyScreen: true,
+        players: [
+          { name: 'Player 1', hand: [], score: 0, calledUno: false },
+          { name: 'Player 2', hand: [], score: 0, calledUno: false }
+        ],
+        deck: [],
+        discard: [],
+        activeColor: 'blue',
+        currentPlayer: 0, // 0 or 1
+        round: 1,
+        drawnPlayableCardId: null,
+        pendingWildCard: null,
+        pendingWild4: null, // { playerIdx, prevColor, chosenColor, hadMatchingColor }
+        vulnerableUnoPlayer: null, // index of player with 1 card who forgot UNO
+        statusText: '',
+        busy: false,
+        roundOver: false,
+        aiTimer: null
+      };
+
+      let nextCardId = 1;
+
+      // --- DOM Refs ---
+      const el = {
+        modeLabel: document.getElementById('mode-label'),
+        roundLabel: document.getElementById('round-label'),
+        scoreP1Name: document.getElementById('score-p1-name'),
+        scoreP1Val: document.getElementById('score-p1-val'),
+        scoreP2Name: document.getElementById('score-p2-name'),
+        scoreP2Val: document.getElementById('score-p2-val'),
+        btnSound: document.getElementById('btn-sound'),
+        soundIcon: document.getElementById('sound-icon'),
+        soundText: document.getElementById('sound-text'),
+        btnRules: document.getElementById('btn-rules'),
+        btnNewGame: document.getElementById('btn-new-game'),
+
+        oppName: document.getElementById('opp-name'),
+        oppCardCount: document.getElementById('opp-card-count'),
+        oppTurnDot: document.getElementById('opp-turn-dot'),
+        oppUnoBadge: document.getElementById('opp-uno-badge'),
+        btnCatchUno: document.getElementById('btn-catch-uno'),
+        oppHand: document.getElementById('opp-hand'),
+
+        statusBanner: document.getElementById('status-banner'),
+        btnDrawPile: document.getElementById('btn-draw-pile'),
+        deckCount: document.getElementById('deck-count'),
+        activeColorRing: document.getElementById('active-color-ring'),
+        activeColorLabel: document.getElementById('active-color-label'),
+        discardSlot: document.getElementById('discard-slot'),
+        discardCount: document.getElementById('discard-count'),
+
+        btnUno: document.getElementById('btn-uno'),
+        btnKeepPass: document.getElementById('btn-keep-pass'),
+
+        activeName: document.getElementById('active-name'),
+        activeCardCount: document.getElementById('active-card-count'),
+        activeTurnDot: document.getElementById('active-turn-dot'),
+        activeUnoBadge: document.getElementById('active-uno-badge'),
+        btnSortHand: document.getElementById('btn-sort-hand'),
+        playerHand: document.getElementById('player-hand'),
+
+        toast: document.getElementById('toast'),
+
+        modalSetup: document.getElementById('modal-setup'),
+        modePvp: document.getElementById('mode-pvp'),
+        modeAi: document.getElementById('mode-ai'),
+        modeOnline: document.getElementById('mode-online'),
+        localSetupFields: document.getElementById('local-setup-fields'),
+        onlineSetupFields: document.getElementById('online-setup-fields'),
+        inputOnlineName: document.getElementById('input-online-name'),
+        tabHostRoom: document.getElementById('tab-host-room'),
+        tabJoinRoom: document.getElementById('tab-join-room'),
+        panelHostRoom: document.getElementById('panel-host-room'),
+        panelJoinRoom: document.getElementById('panel-join-room'),
+        btnCreateRoom: document.getElementById('btn-create-room'),
+        hostRoomInfo: document.getElementById('host-room-info'),
+        hostRoomCode: document.getElementById('host-room-code'),
+        btnCopyCode: document.getElementById('btn-copy-code'),
+        btnCopyLink: document.getElementById('btn-copy-link'),
+        hostStatus: document.getElementById('host-status'),
+        inputRoomCode: document.getElementById('input-room-code'),
+        btnJoinRoom: document.getElementById('btn-join-room'),
+        joinStatus: document.getElementById('join-status'),
+        onlineError: document.getElementById('online-error'),
+        inputP1: document.getElementById('input-p1'),
+        inputP2: document.getElementById('input-p2'),
+        labelP2: document.getElementById('label-p2'),
+        privacyOptionRow: document.getElementById('privacy-option-row'),
+        togglePrivacy: document.getElementById('toggle-privacy'),
+        btnStartMatch: document.getElementById('btn-start-match'),
+
+        modalHandoff: document.getElementById('modal-handoff'),
+        handoffTitle: document.getElementById('handoff-title'),
+        handoffSub: document.getElementById('handoff-sub'),
+        btnRevealHand: document.getElementById('btn-reveal-hand'),
+
+        modalColor: document.getElementById('modal-color'),
+
+        modalChallenge: document.getElementById('modal-challenge'),
+        challengeTitle: document.getElementById('challenge-title'),
+        challengeDesc: document.getElementById('challenge-desc'),
+        challengeActions: document.getElementById('challenge-actions'),
+        btnAcceptW4: document.getElementById('btn-accept-w4'),
+        btnChallengeW4: document.getElementById('btn-challenge-w4'),
+        challengeResult: document.getElementById('challenge-result'),
+        challengeVerdict: document.getElementById('challenge-verdict'),
+        challengeHandPreview: document.getElementById('challenge-hand-preview'),
+        btnChallengeContinue: document.getElementById('btn-challenge-continue'),
+
+        modalRoundOver: document.getElementById('modal-round-over'),
+        winnerTitle: document.getElementById('winner-title'),
+        winnerPoints: document.getElementById('winner-points'),
+        roP1Name: document.getElementById('ro-p1-name'),
+        roP1Score: document.getElementById('ro-p1-score'),
+        roP2Name: document.getElementById('ro-p2-name'),
+        roP2Score: document.getElementById('ro-p2-score'),
+        btnNextRound: document.getElementById('btn-next-round'),
+        btnRestartMatch: document.getElementById('btn-restart-match'),
+
+        modalRules: document.getElementById('modal-rules'),
+        btnCloseRules: document.getElementById('btn-close-rules')
+      };
+
+      // --- Deck Creation (Authentic 108-Card UNO Deck) ---
+      function buildDeck() {
+        const deck = [];
+        for (const color of COLORS) {
+          deck.push({ id: nextCardId++, color, value: '0', type: 'number' });
+          for (let n = 1; n <= 9; n++) {
+            deck.push({ id: nextCardId++, color, value: String(n), type: 'number' });
+            deck.push({ id: nextCardId++, color, value: String(n), type: 'number' });
+          }
+          for (const action of ['skip', 'reverse', 'draw2']) {
+            deck.push({ id: nextCardId++, color, value: action, type: 'action' });
+            deck.push({ id: nextCardId++, color, value: action, type: 'action' });
+          }
+        }
+        for (let i = 0; i < 4; i++) {
+          deck.push({ id: nextCardId++, color: 'wild', value: 'wild', type: 'wild' });
+          deck.push({ id: nextCardId++, color: 'wild', value: 'wild4', type: 'wild' });
+        }
+        return shuffle(deck);
+      }
+
+      function shuffle(arr) {
+        for (let i = arr.length - 1; i > 0; i--) {
+          const j = Math.floor(Math.random() * (i + 1));
+          [arr[i], arr[j]] = [arr[j], arr[i]];
+        }
+        return arr;
+      }
+
+      function drawFromDeck(count) {
+        const drawn = [];
+        for (let i = 0; i < count; i++) {
+          if (state.deck.length === 0) {
+            if (state.discard.length <= 1) break;
+            const top = state.discard.pop();
+            state.deck = shuffle(state.discard);
+            state.discard = [top];
+            showToast('Discard pile reshuffled into Draw Pile');
+          }
+          if (state.deck.length > 0) {
+            drawn.push(state.deck.pop());
+          }
+        }
+        return drawn;
+      }
+
+      function cardPoints(card) {
+        if (card.type === 'number') return parseInt(card.value, 10);
+        if (card.type === 'action') return 20;
+        return 50;
+      }
+
+      function canPlayCard(card) {
+        const top = state.discard[state.discard.length - 1];
+        if (!top) return true;
+        if (card.type === 'wild') return true;
+        if (card.color === state.activeColor) return true;
+        if (card.value === top.value) return true;
+        return false;
+      }
+
+      function hasMatchingColor(hand, color) {
+        return hand.some(c => c.color === color);
+      }
+
+      // --- Card SVG & Rendering ---
+      function getCenterMarkup(card) {
+        if (card.type === 'number') {
+          const underline = (card.value === '6' || card.value === '9') ? 'uno-underline' : '';
+          return `<span class="${underline}">${card.value}</span>`;
+        }
+        if (card.value === 'skip') {
+          return `<svg class="w-10 h-10 sm:w-12 sm:h-12 drop-shadow-[2px_2px_0_rgba(0,0,0,0.65)]" viewBox="0 0 48 48" fill="none">
+            <circle cx="24" cy="24" r="16" stroke="white" stroke-width="5.5"/>
+            <line x1="12.5" y1="35.5" x2="35.5" y2="12.5" stroke="white" stroke-width="5.5" stroke-linecap="round"/>
+          </svg>`;
+        }
+        if (card.value === 'reverse') {
+          return `<svg class="w-10 h-10 sm:w-12 sm:h-12 drop-shadow-[2px_2px_0_rgba(0,0,0,0.65)]" viewBox="0 0 48 48" fill="none">
+            <path d="M13 20C16 13 24 10 31 13L28 9L38 11L35 20L32 16C26 14 20 16 17 21" fill="white"/>
+            <path d="M35 28C32 35 24 38 17 35L20 39L10 37L13 28L16 32C22 34 28 32 31 27" fill="white"/>
+          </svg>`;
+        }
+        if (card.value === 'draw2') {
+          return `<div class="relative w-11 h-12 sm:w-12 sm:h-14">
+            <div class="absolute left-0.5 bottom-1 w-6 h-9 sm:w-7 sm:h-10 rounded bg-white border-2 border-black/30 shadow-md -rotate-6"></div>
+            <div class="absolute right-0.5 top-1 w-6 h-9 sm:w-7 sm:h-10 rounded bg-white border-2 border-black/30 shadow-md rotate-6"></div>
+          </div>`;
+        }
+        if (card.value === 'wild') {
+          return `<div class="wild-quad">
+            <div style="background: var(--uno-red)"></div>
+            <div style="background: var(--uno-blue)"></div>
+            <div style="background: var(--uno-yellow)"></div>
+            <div style="background: var(--uno-green)"></div>
+          </div>`;
+        }
+        if (card.value === 'wild4') {
+          return `<div class="relative w-12 h-14 sm:w-14 sm:h-16">
+            <div class="absolute left-0 bottom-2 w-5 h-8 rounded border-2 border-white shadow -rotate-12" style="background: var(--uno-red)"></div>
+            <div class="absolute left-2.5 top-1 w-5 h-8 rounded border-2 border-white shadow -rotate-3" style="background: var(--uno-blue)"></div>
+            <div class="absolute right-2.5 bottom-1 w-5 h-8 rounded border-2 border-white shadow rotate-6" style="background: var(--uno-yellow)"></div>
+            <div class="absolute right-0 top-2 w-5 h-8 rounded border-2 border-white shadow rotate-12" style="background: var(--uno-green)"></div>
+          </div>`;
+        }
+        return card.value;
+      }
+
+      function getCornerLabel(card) {
+        if (card.type === 'number') return card.value;
+        if (card.value === 'skip') return '⊘';
+        if (card.value === 'reverse') return '⇄';
+        if (card.value === 'draw2') return '+2';
+        if (card.value === 'wild') return 'W';
+        if (card.value === 'wild4') return '+4';
+        return '';
+      }
+
+      function createCardElement(card, { playable = false, isHand = false, isSmall = false, justDrawn = false } = {}) {
+        const div = document.createElement('div');
+        div.className = `uno-card card-${card.color}${isSmall ? ' uno-card-sm' : ''}${isHand ? ' hand-card' : ''}`;
+        if (isHand) {
+          div.classList.add(playable ? 'playable' : 'unplayable');
+          div.setAttribute('role', 'button');
+          div.setAttribute('tabindex', playable ? '0' : '-1');
+          div.setAttribute('aria-label', `${card.color} ${card.value}`);
+          div.dataset.cardId = card.id;
+        }
+        if (justDrawn) div.classList.add('just-drawn');
+
+        const corner = getCornerLabel(card);
+        const cornerClass = (card.value === '6' || card.value === '9') ? 'uno-underline' : '';
+
+        div.innerHTML = `
+          <div class="uno-card-inner">
+            ${card.type !== 'wild' ? '<div class="uno-oval"></div>' : ''}
+            <span class="uno-corner uno-corner-tl ${cornerClass}">${corner}</span>
+            <div class="uno-center">${getCenterMarkup(card)}</div>
+            <span class="uno-corner uno-corner-br ${cornerClass}">${corner}</span>
+          </div>
+        `;
+        return div;
+      }
+
+      // --- Toast ---
+      let toastTimer = null;
+      function showToast(msg) {
+        el.toast.textContent = msg;
+        el.toast.classList.remove('opacity-0', 'translate-y-3');
+        clearTimeout(toastTimer);
+        toastTimer = setTimeout(() => {
+          el.toast.classList.add('opacity-0', 'translate-y-3');
+        }, 2400);
+      }
+
+      // --- Match & Round Initialization ---
+      function startNewMatch() {
+        clearTimeout(state.aiTimer);
+        const p1Name = el.inputP1.value.trim() || 'Player 1';
+        const p2Name = state.mode === 'ai' ? (el.inputP2.value.trim() || 'UNO Bot') : (el.inputP2.value.trim() || 'Player 2');
+        state.players[0].name = p1Name;
+        state.players[1].name = p2Name;
+        state.players[0].score = 0;
+        state.players[1].score = 0;
+        state.round = 1;
+        state.privacyScreen = el.togglePrivacy.checked;
+
+        el.modalSetup.classList.add('hidden');
+        el.modalRoundOver.classList.add('hidden');
+        startRound();
+      }
+
+      function startRound() {
+        clearTimeout(state.aiTimer);
+        state.deck = buildDeck();
+        state.discard = [];
+        state.players[0].hand = drawFromDeck(7);
+        state.players[1].hand = drawFromDeck(7);
+        state.players[0].calledUno = false;
+        state.players[1].calledUno = false;
+        state.currentPlayer = 0;
+        state.drawnPlayableCardId = null;
+        state.pendingWildCard = null;
+        state.pendingWild4 = null;
+        state.vulnerableUnoPlayer = null;
+        state.roundOver = false;
+        state.busy = false;
+
+        // Flip starting discard card following traditional rules
+        let first = state.deck.pop();
+        while (first.value === 'wild4') {
+          state.deck.unshift(first);
+          shuffle(state.deck);
+          first = state.deck.pop();
+        }
+        state.discard.push(first);
+
+        if (first.value === 'wild') {
+          // Player 1 picks starting color
+          state.activeColor = 'blue';
+          state.statusText = `${state.players[0].name} chooses the starting color!`;
+          render();
+          openColorModal(true);
+          return;
+        }
+
+        state.activeColor = first.color;
+
+        if (first.value === 'skip' || first.value === 'reverse') {
+          state.currentPlayer = 1;
+          state.statusText = `First card is ${first.value.toUpperCase()}! ${state.players[0].name} is skipped — ${state.players[1].name}'s turn.`;
+        } else if (first.value === 'draw2') {
+          state.players[0].hand.push(...drawFromDeck(2));
+          state.currentPlayer = 1;
+          state.statusText = `First card is Draw Two! ${state.players[0].name} draws 2 — ${state.players[1].name}'s turn.`;
+        } else {
+          state.statusText = `${state.players[0].name}'s turn — Match ${state.activeColor.toUpperCase()} or ${first.value}.`;
+        }
+
+        render();
+        maybeTriggerHandoffOrAi(false);
+      }
+
+      // --- Online Multiplayer (PeerJS / WebRTC) ---
+      function copyTextSafe(text, successMsg) {
+        if (navigator.clipboard && navigator.clipboard.writeText) {
+          navigator.clipboard.writeText(text).then(() => showToast(successMsg)).catch(() => fallbackCopy(text, successMsg));
+        } else {
+          fallbackCopy(text, successMsg);
+        }
+      }
+
+      function fallbackCopy(text, successMsg) {
+        const ta = document.createElement('textarea');
+        ta.value = text;
+        ta.style.position = 'fixed';
+        ta.style.opacity = '0';
+        document.body.appendChild(ta);
+        ta.select();
+        try {
+          document.execCommand('copy');
+          showToast(successMsg);
+        } catch (err) {
+          showToast('Copy failed — select the code manually.');
+        }
+        document.body.removeChild(ta);
+      }
+
+      function cleanupNetwork() {
+        if (net.conn) {
+          try { net.conn.close(); } catch (e) {}
+          net.conn = null;
+        }
+        if (net.peer) {
+          try { net.peer.destroy(); } catch (e) {}
+          net.peer = null;
+        }
+        net.role = null;
+        net.roomCode = '';
+        net.connected = false;
+        net.guestView = null;
+      }
+
+      function generateRoomCode() {
+        const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+        let code = '';
+        for (let i = 0; i < 6; i++) {
+          code += chars[Math.floor(Math.random() * chars.length)];
+        }
+        return code;
+      }
+
+      function showOnlineError(msg) {
+        el.onlineError.textContent = msg;
+        el.onlineError.classList.remove('hidden');
+      }
+
+      function clearOnlineError() {
+        el.onlineError.classList.add('hidden');
+        el.onlineError.textContent = '';
+      }
+
+      function createOnlineRoom() {
+        clearOnlineError();
+        if (typeof window.Peer === 'undefined') {
+          showOnlineError('Online multiplayer library failed to load. Host this file online (e.g., GitHub Pages) with internet access.');
+          return;
+        }
+        cleanupNetwork();
+        const code = generateRoomCode();
+        const peerId = 'uno2p-' + code;
+        net.role = 'host';
+        net.roomCode = code;
+        el.hostRoomCode.textContent = code;
+        el.hostRoomInfo.classList.remove('hidden');
+        el.hostStatus.innerHTML = '<span class="w-2 h-2 rounded-full bg-amber-400 animate-pulse"></span><span>Connecting to room server...</span>';
+
+        const peer = new window.Peer(peerId);
+        net.peer = peer;
+
+        peer.on('open', () => {
+          el.hostStatus.innerHTML = '<span class="w-2 h-2 rounded-full bg-emerald-400 animate-pulse"></span><span>Room ready! Waiting for Player 2 to join...</span>';
+        });
+
+        peer.on('connection', (conn) => {
+          if (net.conn && net.connected) {
+            conn.close();
+            return;
+          }
+          net.conn = conn;
+          conn.on('open', () => {
+            net.connected = true;
+            state.mode = 'online';
+            state.players[0].name = el.inputOnlineName.value.trim() || 'Player 1';
+            state.players[0].score = 0;
+            state.players[1].score = 0;
+            state.round = 1;
+            el.hostStatus.innerHTML = '<span class="w-2 h-2 rounded-full bg-emerald-400"></span><span>Player 2 connected! Starting...</span>';
+          });
+          conn.on('data', (msg) => handleHostMessage(msg));
+          conn.on('close', () => {
+            net.connected = false;
+            showToast('Opponent disconnected from room.');
+            state.statusText = 'Opponent disconnected. Click New Game to create a new room.';
+            render();
+          });
+        });
+
+        peer.on('error', (err) => {
+          showOnlineError('Connection error (' + (err.type || 'network') + '). Make sure you are online and try generating a new room.');
+        });
+      }
+
+      function joinOnlineRoom() {
+        clearOnlineError();
+        if (typeof window.Peer === 'undefined') {
+          showOnlineError('Online multiplayer library failed to load. Host this file online (e.g., GitHub Pages) with internet access.');
+          return;
+        }
+        const code = el.inputRoomCode.value.trim().toUpperCase().replace(/[^A-Z0-9]/g, '');
+        if (code.length < 4) {
+          showOnlineError('Please enter a valid 6-letter room code.');
+          return;
+        }
+        cleanupNetwork();
+        net.role = 'guest';
+        net.roomCode = code;
+        el.joinStatus.textContent = 'Connecting to room ' + code + '...';
+        el.joinStatus.classList.remove('hidden');
+
+        const peer = new window.Peer();
+        net.peer = peer;
+
+        peer.on('open', () => {
+          const conn = peer.connect('uno2p-' + code, { reliable: true });
+          net.conn = conn;
+          conn.on('open', () => {
+            net.connected = true;
+            state.mode = 'online';
+            const guestName = el.inputOnlineName.value.trim() || 'Player 2';
+            conn.send({ type: 'HELLO', name: guestName });
+            el.joinStatus.textContent = 'Connected! Waiting for cards...';
+          });
+          conn.on('data', (msg) => handleGuestMessage(msg));
+          conn.on('close', () => {
+            net.connected = false;
+            showToast('Host disconnected.');
+            state.statusText = 'Host disconnected. Click New Game to start again.';
+            render();
+          });
+        });
+
+        peer.on('error', (err) => {
+          el.joinStatus.classList.add('hidden');
+          showOnlineError('Could not join room ' + code + ' (' + (err.type || 'not found') + '). Check the code and make sure the host has the room open.');
+        });
+      }
+
+      function sendToHost(payload) {
+        if (net.conn && net.connected) {
+          net.conn.send(payload);
+        }
+      }
+
+      function buildGuestSnapshot(extra = {}) {
+        const p0 = state.players[0];
+        const p1 = state.players[1];
+        return {
+          type: 'STATE',
+          roomCode: net.roomCode,
+          round: state.round,
+          activeColor: state.activeColor,
+          currentPlayer: state.currentPlayer,
+          deckCount: state.deck.length,
+          discardCount: state.discard.length,
+          topDiscard: state.discard[state.discard.length - 1] || null,
+          statusText: state.statusText,
+          drawnPlayableCardId: state.currentPlayer === 1 ? state.drawnPlayableCardId : null,
+          vulnerableUnoPlayer: state.vulnerableUnoPlayer,
+          roundOver: state.roundOver,
+          p0: { name: p0.name, count: p0.hand.length, score: p0.score, calledUno: p0.calledUno },
+          p1: { name: p1.name, hand: p1.hand, score: p1.score, calledUno: p1.calledUno },
+          awaitingGuestColor: Boolean(state.pendingWildCard && state.pendingWildCard.playerIdx === 1),
+          awaitingGuestChallenge: Boolean(state.pendingWild4 && state.pendingWild4.oppIdx === 1 && !state.pendingWild4.revealed),
+          challengeReveal: state.pendingWild4 && state.pendingWild4.oppIdx === 1 && state.pendingWild4.revealed
+            ? {
+                guilty: state.pendingWild4.hadColorBeforePlay,
+                prevColor: state.pendingWild4.prevColor,
+                attackerName: state.players[state.pendingWild4.playerIdx].name,
+                victimName: state.players[state.pendingWild4.oppIdx].name,
+                cards: state.players[state.pendingWild4.playerIdx].hand
+              }
+            : null,
+          roundOverInfo: extra.roundOverInfo || null,
+          sfx: extra.sfx || null,
+          toast: extra.toast || null
+        };
+      }
+
+      function syncOnlineState(extra = {}) {
+        if (state.mode !== 'online' || net.role !== 'host' || !net.conn || !net.connected) return;
+        net.conn.send(buildGuestSnapshot(extra));
+      }
+
+      function handleHostMessage(msg) {
+        if (!msg || typeof msg !== 'object') return;
+        if (msg.type === 'HELLO') {
+          state.players[1].name = (msg.name || 'Player 2').slice(0, 16);
+          el.modalSetup.classList.add('hidden');
+          el.modalRoundOver.classList.add('hidden');
+          startRound();
+          syncOnlineState({ toast: 'Match started!' });
+          return;
+        }
+        if (msg.type === 'ACTION') {
+          if (msg.action === 'PLAY_CARD' && state.currentPlayer === 1 && !state.roundOver) {
+            const card = state.players[1].hand.find(c => c.id === msg.cardId);
+            if (!card) return;
+            if (state.drawnPlayableCardId !== null && card.id !== state.drawnPlayableCardId) return;
+            if (!canPlayCard(card)) return;
+            playCard(1, card);
+            syncOnlineState();
+          } else if (msg.action === 'DRAW' && state.currentPlayer === 1 && !state.roundOver && state.drawnPlayableCardId === null) {
+            performDraw(1);
+            syncOnlineState();
+          } else if (msg.action === 'KEEP_PASS' && state.currentPlayer === 1 && state.drawnPlayableCardId !== null) {
+            state.drawnPlayableCardId = null;
+            state.currentPlayer = 0;
+            state.statusText = `${state.players[1].name} kept the drawn card. ${state.players[0].name}'s turn!`;
+            render();
+            syncOnlineState();
+          } else if (msg.action === 'SHOUT_UNO') {
+            const p = state.players[1];
+            if (p.hand.length <= 2 && !p.calledUno) {
+              p.calledUno = true;
+              if (state.vulnerableUnoPlayer === 1) state.vulnerableUnoPlayer = null;
+              SFX.uno();
+              showToast(`${p.name} shouted UNO!`);
+              render();
+              syncOnlineState({ sfx: 'uno', toast: `${p.name} shouted UNO!` });
+            }
+          } else if (msg.action === 'CATCH_UNO') {
+            if (state.vulnerableUnoPlayer === 0) {
+              const culprit = state.players[0];
+              culprit.hand.push(...drawFromDeck(2));
+              culprit.calledUno = false;
+              state.vulnerableUnoPlayer = null;
+              SFX.penalty();
+              state.statusText = `CAUGHT! ${culprit.name} forgot to shout UNO and draws 2 penalty cards!`;
+              showToast(`${culprit.name} caught! +2 penalty cards`);
+              render();
+              syncOnlineState({ sfx: 'penalty', toast: `Caught ${culprit.name}! +2 penalty cards` });
+            }
+          } else if (msg.action === 'CHOOSE_COLOR' && state.pendingWildCard && state.pendingWildCard.playerIdx === 1) {
+            if (COLORS.includes(msg.color)) {
+              resolveWildColor(msg.color);
+              syncOnlineState();
+            }
+          } else if (msg.action === 'WILD4_DECISION' && state.pendingWild4 && state.pendingWild4.oppIdx === 1) {
+            if (msg.challenge) {
+              state.pendingWild4.revealed = true;
+              syncOnlineState({ sfx: state.pendingWild4.hadColorBeforePlay ? 'special' : 'penalty' });
+            } else {
+              resolveWild4Challenge(false);
+              syncOnlineState({ sfx: 'penalty' });
+            }
+          } else if (msg.action === 'WILD4_CONTINUE' && state.pendingWild4 && state.pendingWild4.oppIdx === 1 && state.pendingWild4.revealed) {
+            finalizeHumanChallengeModal();
+            syncOnlineState();
+          } else if (msg.action === 'SORT_HAND') {
+            const colorOrder = { red: 0, yellow: 1, green: 2, blue: 3, wild: 4 };
+            const valueOrder = {
+              '0': 0, '1': 1, '2': 2, '3': 3, '4': 4, '5': 5, '6': 6, '7': 7, '8': 8, '9': 9,
+              skip: 10, reverse: 11, draw2: 12, wild: 13, wild4: 14
+            };
+            state.players[1].hand.sort((a, b) => {
+              if (colorOrder[a.color] !== colorOrder[b.color]) return colorOrder[a.color] - colorOrder[b.color];
+              return valueOrder[a.value] - valueOrder[b.value];
+            });
+            syncOnlineState();
+          } else if (msg.action === 'NEXT_ROUND' && state.roundOver) {
+            el.modalRoundOver.classList.add('hidden');
+            state.round++;
+            startRound();
+            syncOnlineState();
+          }
+        }
+      }
+
+      function handleGuestMessage(msg) {
+        if (!msg || msg.type !== 'STATE') return;
+        net.guestView = msg;
+        el.modalSetup.classList.add('hidden');
+
+        // Mirror sanitized state locally for rendering
+        state.mode = 'online';
+        state.round = msg.round;
+        state.activeColor = msg.activeColor;
+        state.currentPlayer = msg.currentPlayer;
+        state.statusText = msg.statusText;
+        state.drawnPlayableCardId = msg.drawnPlayableCardId;
+        state.vulnerableUnoPlayer = msg.vulnerableUnoPlayer;
+        state.roundOver = msg.roundOver;
+        state.busy = false;
+        state.discard = msg.topDiscard ? [msg.topDiscard] : [];
+        state.players[0] = { name: msg.p0.name, hand: new Array(msg.p0.count).fill({ id: 0 }), score: msg.p0.score, calledUno: msg.p0.calledUno };
+        state.players[1] = { name: msg.p1.name, hand: msg.p1.hand, score: msg.p1.score, calledUno: msg.p1.calledUno };
+
+        if (msg.sfx && SFX[msg.sfx]) SFX[msg.sfx]();
+        if (msg.toast) showToast(msg.toast);
+
+        // Modals for guest
+        if (msg.awaitingGuestColor) {
+          el.modalColor.dataset.opening = '0';
+          el.modalColor.classList.remove('hidden');
+        } else {
+          el.modalColor.classList.add('hidden');
+        }
+
+        if (msg.awaitingGuestChallenge) {
+          el.challengeTitle.textContent = `${msg.p0.name} played Wild +4!`;
+          el.challengeDesc.innerHTML = `${msg.p1.name}: New color is <strong class="uppercase text-white">${msg.activeColor}</strong>. Accept drawing 4 cards, or challenge whether ${msg.p0.name} had a matching color card?`;
+          el.challengeActions.classList.remove('hidden');
+          el.challengeResult.classList.add('hidden');
+          el.modalChallenge.classList.remove('hidden');
+        } else if (msg.challengeReveal) {
+          const r = msg.challengeReveal;
+          el.challengeActions.classList.add('hidden');
+          el.challengeResult.classList.remove('hidden');
+          el.challengeHandPreview.innerHTML = '';
+          r.cards.forEach(c => el.challengeHandPreview.appendChild(createCardElement(c, { isSmall: true })));
+          if (r.guilty) {
+            el.challengeVerdict.textContent = `GUILTY! ${r.attackerName} had a ${r.prevColor.toUpperCase()} card. ${r.attackerName} draws 4 and ${r.victimName} plays!`;
+            el.challengeVerdict.className = 'text-sm font-bold text-emerald-300 mb-3';
+          } else {
+            el.challengeVerdict.textContent = `INNOCENT! ${r.attackerName} had no ${r.prevColor.toUpperCase()} card. ${r.victimName} draws 6 cards and loses their turn!`;
+            el.challengeVerdict.className = 'text-sm font-bold text-rose-300 mb-3';
+          }
+          el.modalChallenge.classList.remove('hidden');
+        } else {
+          el.modalChallenge.classList.add('hidden');
+        }
+
+        if (msg.roundOver && msg.roundOverInfo) {
+          const info = msg.roundOverInfo;
+          el.winnerTitle.textContent = info.title;
+          el.winnerPoints.textContent = info.pointsText;
+          el.roP1Name.textContent = msg.p0.name;
+          el.roP1Score.textContent = `${msg.p0.score} pts`;
+          el.roP2Name.textContent = msg.p1.name;
+          el.roP2Score.textContent = `${msg.p1.score} pts`;
+          el.btnNextRound.classList.toggle('hidden', info.isMatchWin);
+          el.modalRoundOver.classList.remove('hidden');
+        } else {
+          el.modalRoundOver.classList.add('hidden');
+        }
+
+        render();
+      }
+
+      // --- Rendering ---
+      function getViewingPlayerIdx() {
+        if (state.mode === 'ai') return 0; // Human is always Player 0 at bottom
+        if (state.mode === 'online') return net.role === 'guest' ? 1 : 0;
+        return state.currentPlayer;
+      }
+
+      function render() {
+        const viewIdx = getViewingPlayerIdx();
+        const oppIdx = 1 - viewIdx;
+        const viewPlayer = state.players[viewIdx];
+        const oppPlayer = state.players[oppIdx];
+        const isViewPlayersTurn = state.currentPlayer === viewIdx && !state.busy && !state.roundOver;
+
+        // Ambient table glow & active color ring
+        document.documentElement.style.setProperty('--active-glow', COLOR_GLOW[state.activeColor] || COLOR_GLOW.blue);
+        el.activeColorRing.style.background = COLOR_HEX[state.activeColor] || COLOR_HEX.blue;
+        el.activeColorLabel.textContent = state.activeColor.toUpperCase();
+        el.activeColorLabel.style.color = state.activeColor === 'yellow' ? '#0f172a' : '#ffffff';
+
+        // Header & Scoreboard
+        if (state.mode === 'online') {
+          el.modeLabel.textContent = `Online Room · ${net.roomCode}`;
+        } else {
+          el.modeLabel.textContent = state.mode === 'ai' ? '2-Player vs. Smart AI' : '2-Player Pass & Play';
+        }
+        el.roundLabel.textContent = `Round ${state.round} · First to ${TARGET_SCORE} pts`;
+        el.scoreP1Name.textContent = state.players[0].name;
+        el.scoreP1Val.textContent = state.players[0].score;
+        el.scoreP2Name.textContent = state.players[1].name;
+        el.scoreP2Val.textContent = state.players[1].score;
+
+        // Opponent Zone
+        el.oppName.textContent = oppPlayer.name;
+        el.oppCardCount.textContent = `${oppPlayer.hand.length} ${oppPlayer.hand.length === 1 ? 'card' : 'cards'}`;
+        el.oppTurnDot.className = state.currentPlayer === oppIdx
+          ? 'w-2.5 h-2.5 rounded-full bg-amber-400 shadow-[0_0_8px_#fbbf24]'
+          : 'w-2.5 h-2.5 rounded-full bg-slate-500';
+        el.oppUnoBadge.classList.toggle('hidden', !(oppPlayer.hand.length === 1 && oppPlayer.calledUno));
+
+        // Catch UNO button if opponent has 1 card and forgot to call UNO
+        const canCatch = state.vulnerableUnoPlayer === oppIdx && !state.roundOver;
+        el.btnCatchUno.classList.toggle('hidden', !canCatch);
+
+        // Opponent Card Backs
+        el.oppHand.innerHTML = '';
+        const maxShow = Math.min(oppPlayer.hand.length, 14);
+        for (let i = 0; i < maxShow; i++) {
+          const back = document.createElement('div');
+          back.className = 'uno-card uno-card-sm uno-card-back -ml-3 first:ml-0';
+          back.innerHTML = `<div class="uno-card-inner"><div class="uno-back-oval"></div><div class="uno-back-logo">UNO</div></div>`;
+          el.oppHand.appendChild(back);
+        }
+        if (oppPlayer.hand.length > maxShow) {
+          const extra = document.createElement('span');
+          extra.className = 'ml-2 text-xs font-bold text-emerald-200 bg-black/40 px-2 py-1 rounded-full';
+          extra.textContent = `+${oppPlayer.hand.length - maxShow}`;
+          el.oppHand.appendChild(extra);
+        }
+
+        // Center Piles
+        el.deckCount.textContent = (state.mode === 'online' && net.role === 'guest' && net.guestView) ? net.guestView.deckCount : state.deck.length;
+        el.discardCount.textContent = (state.mode === 'online' && net.role === 'guest' && net.guestView) ? net.guestView.discardCount : state.discard.length;
+        el.statusBanner.textContent = state.statusText;
+        el.btnDrawPile.disabled = !isViewPlayersTurn || state.drawnPlayableCardId !== null;
+
+        // Discard top card
+        el.discardSlot.innerHTML = '';
+        const topCard = state.discard[state.discard.length - 1];
+        if (topCard) {
+          const cardEl = createCardElement(topCard);
+          const rot = ((topCard.id * 17) % 13) - 6;
+          cardEl.style.setProperty('--rot', `${rot}deg`);
+          cardEl.style.transform = `rotate(${rot}deg)`;
+          cardEl.classList.add('discard-anim');
+          el.discardSlot.appendChild(cardEl);
+        }
+
+        // Active Player Zone
+        el.activeName.textContent = viewPlayer.name;
+        el.activeCardCount.textContent = `${viewPlayer.hand.length} ${viewPlayer.hand.length === 1 ? 'card' : 'cards'}`;
+        el.activeTurnDot.className = state.currentPlayer === viewIdx
+          ? 'w-2.5 h-2.5 rounded-full bg-emerald-400 shadow-[0_0_8px_#34d399]'
+          : 'w-2.5 h-2.5 rounded-full bg-slate-500';
+        el.activeUnoBadge.classList.toggle('hidden', !(viewPlayer.hand.length === 1 && viewPlayer.calledUno));
+
+        // UNO Shout Button: visible when active player has 2 cards (about to play to 1) or 1 card and forgot to call it
+        const showUnoBtn = !state.roundOver && (
+          (isViewPlayersTurn && viewPlayer.hand.length === 2 && !viewPlayer.calledUno) ||
+          (viewPlayer.hand.length === 1 && !viewPlayer.calledUno && state.vulnerableUnoPlayer === viewIdx)
+        );
+        el.btnUno.classList.toggle('hidden', !showUnoBtn);
+
+        // Keep & Pass button when player drew a playable card
+        el.btnKeepPass.classList.toggle('hidden', !(isViewPlayersTurn && state.drawnPlayableCardId !== null));
+
+        // Render Active Player Hand
+        el.playerHand.innerHTML = '';
+        viewPlayer.hand.forEach(card => {
+          let playable = false;
+          if (isViewPlayersTurn) {
+            if (state.drawnPlayableCardId !== null) {
+              playable = card.id === state.drawnPlayableCardId;
+            } else {
+              playable = canPlayCard(card);
+            }
+          }
+          const cardEl = createCardElement(card, {
+            playable,
+            isHand: true,
+            justDrawn: card.id === state.drawnPlayableCardId
+          });
+          cardEl.addEventListener('click', () => onPlayerCardClick(card, cardEl));
+          cardEl.addEventListener('keydown', (e) => {
+            if (e.key === 'Enter' || e.key === ' ') {
+              e.preventDefault();
+              onPlayerCardClick(card, cardEl);
+            }
+          });
+          el.playerHand.appendChild(cardEl);
+        });
+      }
+
+      // --- Core Gameplay Actions ---
+      function onPlayerCardClick(card, cardEl) {
+        const viewIdx = getViewingPlayerIdx();
+        if (state.currentPlayer !== viewIdx || state.busy || state.roundOver) return;
+
+        if (state.drawnPlayableCardId !== null && card.id !== state.drawnPlayableCardId) {
+          cardEl.classList.add('shake-anim');
+          showToast('Play the card you just drew, or click Keep & Pass.');
+          setTimeout(() => cardEl.classList.remove('shake-anim'), 260);
+          return;
+        }
+
+        if (!canPlayCard(card)) {
+          cardEl.classList.add('shake-anim');
+          SFX.penalty();
+          showToast(`Must match ${state.activeColor.toUpperCase()} or ${state.discard[state.discard.length - 1].value.toUpperCase()}`);
+          setTimeout(() => cardEl.classList.remove('shake-anim'), 260);
+          return;
+        }
+
+        if (state.mode === 'online' && net.role === 'guest') {
+          SFX.playCard();
+          sendToHost({ type: 'ACTION', action: 'PLAY_CARD', cardId: card.id });
+          return;
+        }
+        playCard(viewIdx, card);
+        syncOnlineState();
+      }
+
+      function playCard(playerIdx, card) {
+        const player = state.players[playerIdx];
+        const oppIdx = 1 - playerIdx;
+        const prevColor = state.activeColor;
+        const hadColorBeforePlay = hasMatchingColor(player.hand, prevColor);
+
+        // Playing a card clears opponent's catch window
+        if (state.vulnerableUnoPlayer === oppIdx) {
+          state.vulnerableUnoPlayer = null;
+        }
+
+        // Remove card from hand & push to discard
+        player.hand = player.hand.filter(c => c.id !== card.id);
+        state.discard.push(card);
+        state.drawnPlayableCardId = null;
+
+        // Check UNO vulnerability if player just went down to 1 card
+        if (player.hand.length === 1) {
+          if (!player.calledUno) {
+            state.vulnerableUnoPlayer = playerIdx;
+          }
+        } else {
+          player.calledUno = false;
+          if (state.vulnerableUnoPlayer === playerIdx) state.vulnerableUnoPlayer = null;
+        }
+
+        // Check Round Win (0 cards left!)
+        if (player.hand.length === 0) {
+          // Even if last card is Draw 2 or Wild +4, official UNO rules apply the draw before counting points!
+          if (card.value === 'draw2') {
+            state.players[oppIdx].hand.push(...drawFromDeck(2));
+          } else if (card.value === 'wild4') {
+            state.players[oppIdx].hand.push(...drawFromDeck(4));
+          }
+          finishRound(playerIdx);
+          return;
+        }
+
+        // Handle Wild cards
+        if (card.type === 'wild') {
+          SFX.wild();
+          state.pendingWildCard = { playerIdx, card, prevColor, hadColorBeforePlay };
+          if (state.mode === 'ai' && playerIdx === 1) {
+            const chosen = pickBestAiColor(player.hand);
+            resolveWildColor(chosen);
+          } else if (state.mode === 'online' && net.role === 'host' && playerIdx === 1) {
+            state.statusText = `${player.name} is choosing the active color...`;
+            render();
+            syncOnlineState({ sfx: 'wild' });
+          } else {
+            openColorModal(false);
+          }
+          return;
+        }
+
+        // Colored cards
+        state.activeColor = card.color;
+
+        if (card.value === 'skip') {
+          SFX.special();
+          state.statusText = `${player.name} played Skip! ${state.players[oppIdx].name} is skipped — ${player.name} goes again!`;
+          render();
+          maybeTriggerHandoffOrAi(false);
+          return;
+        }
+
+        if (card.value === 'reverse') {
+          SFX.special();
+          state.statusText = `${player.name} played Reverse! (2-Player Rule: acts as Skip) — ${player.name} goes again!`;
+          render();
+          maybeTriggerHandoffOrAi(false);
+          return;
+        }
+
+        if (card.value === 'draw2') {
+          SFX.special();
+          const drawn = drawFromDeck(2);
+          state.players[oppIdx].hand.push(...drawn);
+          state.players[oppIdx].calledUno = false;
+          if (state.vulnerableUnoPlayer === oppIdx) state.vulnerableUnoPlayer = null;
+          state.statusText = `${player.name} played Draw Two (+2)! ${state.players[oppIdx].name} draws 2 and loses their turn!`;
+          render();
+          maybeTriggerHandoffOrAi(false);
+          return;
+        }
+
+        // Regular number card
+        SFX.playCard();
+        state.currentPlayer = oppIdx;
+        state.statusText = `${player.name} played ${card.color.toUpperCase()} ${card.value}. ${state.players[oppIdx].name}'s turn!`;
+        render();
+        maybeTriggerHandoffOrAi(true);
+      }
+
+      function openColorModal(isOpeningWild) {
+        state.busy = true;
+        el.modalColor.dataset.opening = isOpeningWild ? '1' : '0';
+        el.modalColor.classList.remove('hidden');
+      }
+
+      function resolveWildColor(color) {
+        el.modalColor.classList.add('hidden');
+        state.busy = false;
+        if (state.mode === 'online' && net.role === 'guest') {
+          sendToHost({ type: 'ACTION', action: 'CHOOSE_COLOR', color });
+          return;
+        }
+
+        if (el.modalColor.dataset.opening === '1') {
+          el.modalColor.dataset.opening = '0';
+          state.activeColor = color;
+          state.statusText = `${state.players[0].name} chose ${color.toUpperCase()}. ${state.players[0].name}'s turn!`;
+          render();
+          syncOnlineState();
+          return;
+        }
+
+        const pending = state.pendingWildCard;
+        state.pendingWildCard = null;
+        if (!pending) return;
+
+        const { playerIdx, card, prevColor, hadColorBeforePlay } = pending;
+        const oppIdx = 1 - playerIdx;
+        state.activeColor = color;
+
+        if (card.value === 'wild') {
+          state.currentPlayer = oppIdx;
+          state.statusText = `${state.players[playerIdx].name} played Wild → ${color.toUpperCase()}! ${state.players[oppIdx].name}'s turn.`;
+          render();
+          syncOnlineState();
+          maybeTriggerHandoffOrAi(true);
+          return;
+        }
+
+        if (card.value === 'wild4') {
+          state.pendingWild4 = {
+            playerIdx,
+            oppIdx,
+            prevColor,
+            chosenColor: color,
+            hadColorBeforePlay
+          };
+          // If AI is the victim, AI decides whether to challenge
+          if (state.mode === 'ai' && oppIdx === 1) {
+            state.statusText = `${state.players[playerIdx].name} played Wild +4 → ${color.toUpperCase()}! ${state.players[oppIdx].name} is deciding...`;
+            render();
+            state.busy = true;
+            state.aiTimer = setTimeout(() => {
+              state.busy = false;
+              const aiChallenges = Math.random() < 0.32; // AI challenges ~32% of the time
+              if (aiChallenges) {
+                resolveWild4Challenge(true);
+              } else {
+                resolveWild4Challenge(false);
+              }
+            }, 950);
+          } else if (state.mode === 'online' && net.role === 'host' && oppIdx === 1) {
+            state.statusText = `${state.players[playerIdx].name} played Wild +4 → ${color.toUpperCase()}! Waiting for ${state.players[oppIdx].name} to accept or challenge...`;
+            render();
+            syncOnlineState({ sfx: 'wild' });
+          } else {
+            // Human is the victim: open challenge modal
+            openChallengeModal();
+          }
+        }
+      }
+
+      function openChallengeModal() {
+        const w4 = state.pendingWild4;
+        if (!w4) return;
+        state.busy = true;
+        const attacker = state.players[w4.playerIdx];
+        const victim = state.players[w4.oppIdx];
+        el.challengeTitle.textContent = `${attacker.name} played Wild +4!`;
+        el.challengeDesc.innerHTML = `${victim.name}: New color is <strong class="uppercase text-white">${w4.chosenColor}</strong>. Accept drawing 4 cards, or challenge if you think ${attacker.name} had a <strong class="uppercase text-amber-300">${w4.prevColor}</strong> card?`;
+        el.challengeActions.classList.remove('hidden');
+        el.challengeResult.classList.add('hidden');
+        el.modalChallenge.classList.remove('hidden');
+      }
+
+      function resolveWild4Challenge(didChallenge) {
+        const w4 = state.pendingWild4;
+        if (!w4) return;
+        const attacker = state.players[w4.playerIdx];
+        const victim = state.players[w4.oppIdx];
+
+        if (!didChallenge) {
+          // Victim accepts +4 and loses turn
+          el.modalChallenge.classList.add('hidden');
+          state.busy = false;
+          state.pendingWild4 = null;
+          victim.hand.push(...drawFromDeck(4));
+          victim.calledUno = false;
+          if (state.vulnerableUnoPlayer === w4.oppIdx) state.vulnerableUnoPlayer = null;
+          SFX.penalty();
+          state.currentPlayer = w4.playerIdx; // Attacker goes again!
+          state.statusText = `${victim.name} accepted +4 cards! Active color: ${w4.chosenColor.toUpperCase()}. ${attacker.name} goes again!`;
+          render();
+          maybeTriggerHandoffOrAi(false);
+          return;
+        }
+
+        // Challenged! Inspect whether attacker had a card matching prevColor
+        if (state.mode === 'ai' && w4.oppIdx === 1) {
+          // AI challenged human
+          state.pendingWild4 = null;
+          if (w4.hadColorBeforePlay) {
+            attacker.hand.push(...drawFromDeck(4));
+            attacker.calledUno = false;
+            SFX.penalty();
+            state.currentPlayer = w4.oppIdx;
+            state.statusText = `${victim.name} CHALLENGED & WON! ${attacker.name} had a ${w4.prevColor.toUpperCase()} card and draws 4!`;
+            showToast('Challenge succeeded! You draw 4.');
+            render();
+            maybeTriggerHandoffOrAi(true);
+          } else {
+            victim.hand.push(...drawFromDeck(6));
+            victim.calledUno = false;
+            SFX.special();
+            state.currentPlayer = w4.playerIdx;
+            state.statusText = `${victim.name} CHALLENGED & LOST! ${victim.name} draws 6 cards — ${attacker.name} goes again!`;
+            showToast('Bot challenge failed! Bot draws 6.');
+            render();
+          }
+          return;
+        }
+
+        // Human challenged — show reveal inside challenge modal
+        el.challengeActions.classList.add('hidden');
+        el.challengeResult.classList.remove('hidden');
+        el.challengeHandPreview.innerHTML = '';
+        attacker.hand.forEach(c => {
+          const mini = createCardElement(c, { isSmall: true });
+          el.challengeHandPreview.appendChild(mini);
+        });
+
+        if (w4.hadColorBeforePlay) {
+          SFX.special();
+          el.challengeVerdict.textContent = `GUILTY! ${attacker.name} had a ${w4.prevColor.toUpperCase()} card. ${attacker.name} draws 4 and ${victim.name} plays!`;
+          el.challengeVerdict.className = 'text-sm font-bold text-emerald-300 mb-3';
+        } else {
+          SFX.penalty();
+          el.challengeVerdict.textContent = `INNOCENT! ${attacker.name} had no ${w4.prevColor.toUpperCase()} card. ${victim.name} draws 6 cards and loses their turn!`;
+          el.challengeVerdict.className = 'text-sm font-bold text-rose-300 mb-3';
+        }
+      }
+
+      function finalizeHumanChallengeModal() {
+        const w4 = state.pendingWild4;
+        if (!w4) return;
+        state.pendingWild4 = null;
+        el.modalChallenge.classList.add('hidden');
+        state.busy = false;
+
+        const attacker = state.players[w4.playerIdx];
+        const victim = state.players[w4.oppIdx];
+
+        if (w4.hadColorBeforePlay) {
+          attacker.hand.push(...drawFromDeck(4));
+          attacker.calledUno = false;
+          state.currentPlayer = w4.oppIdx;
+          state.statusText = `Challenge won! ${attacker.name} drew 4. Active color: ${w4.chosenColor.toUpperCase()} — ${victim.name}'s turn!`;
+          render();
+          maybeTriggerHandoffOrAi(true);
+        } else {
+          victim.hand.push(...drawFromDeck(6));
+          victim.calledUno = false;
+          state.currentPlayer = w4.playerIdx;
+          state.statusText = `Challenge failed! ${victim.name} drew 6. Active color: ${w4.chosenColor.toUpperCase()} — ${attacker.name} goes again!`;
+          render();
+          maybeTriggerHandoffOrAi(false);
+        }
+      }
+
+      function onDrawClick() {
+        const viewIdx = getViewingPlayerIdx();
+        if (state.currentPlayer !== viewIdx || state.busy || state.roundOver || state.drawnPlayableCardId !== null) return;
+        if (state.mode === 'online' && net.role === 'guest') {
+          SFX.drawCard();
+          sendToHost({ type: 'ACTION', action: 'DRAW' });
+          return;
+        }
+        performDraw(viewIdx);
+        syncOnlineState();
+      }
+
+      function performDraw(playerIdx) {
+        const player = state.players[playerIdx];
+        const oppIdx = 1 - playerIdx;
+
+        // Drawing clears opponent's catch window
+        if (state.vulnerableUnoPlayer === oppIdx) {
+          state.vulnerableUnoPlayer = null;
+        }
+
+        const drawn = drawFromDeck(1);
+        if (drawn.length === 0) {
+          state.currentPlayer = oppIdx;
+          state.statusText = `No cards left to draw — turn passes to ${state.players[oppIdx].name}.`;
+          render();
+          maybeTriggerHandoffOrAi(true);
+          return;
+        }
+
+        const card = drawn[0];
+        player.hand.push(card);
+        player.calledUno = false;
+        if (state.vulnerableUnoPlayer === playerIdx) state.vulnerableUnoPlayer = null;
+        SFX.drawCard();
+
+        if (canPlayCard(card)) {
+          if (state.mode === 'ai' && playerIdx === 1) {
+            state.statusText = `${player.name} drew a playable card!`;
+            render();
+            state.busy = true;
+            state.aiTimer = setTimeout(() => {
+              state.busy = false;
+              playCard(1, card);
+            }, 650);
+          } else {
+            state.drawnPlayableCardId = card.id;
+            state.statusText = `${player.name} drew a playable card! Play it now or click Keep & Pass.`;
+            render();
+          }
+        } else {
+          state.statusText = `${player.name} drew a card (no match) — turn passes to ${state.players[oppIdx].name}.`;
+          state.currentPlayer = oppIdx;
+          render();
+          maybeTriggerHandoffOrAi(true);
+        }
+      }
+
+      function onKeepAndPass() {
+        const viewIdx = getViewingPlayerIdx();
+        if (state.currentPlayer !== viewIdx || state.drawnPlayableCardId === null) return;
+        if (state.mode === 'online' && net.role === 'guest') {
+          sendToHost({ type: 'ACTION', action: 'KEEP_PASS' });
+          return;
+        }
+        const oppIdx = 1 - viewIdx;
+        state.drawnPlayableCardId = null;
+        state.currentPlayer = oppIdx;
+        state.statusText = `${state.players[viewIdx].name} kept the drawn card. ${state.players[oppIdx].name}'s turn!`;
+        render();
+        syncOnlineState();
+        maybeTriggerHandoffOrAi(true);
+      }
+
+      function onShoutUno() {
+        const viewIdx = getViewingPlayerIdx();
+        const player = state.players[viewIdx];
+        if (player.hand.length <= 2 && !player.calledUno) {
+          if (state.mode === 'online' && net.role === 'guest') {
+            sendToHost({ type: 'ACTION', action: 'SHOUT_UNO' });
+            return;
+          }
+          player.calledUno = true;
+          if (state.vulnerableUnoPlayer === viewIdx) state.vulnerableUnoPlayer = null;
+          SFX.uno();
+          showToast(`${player.name} shouted UNO!`);
+          render();
+          syncOnlineState({ sfx: 'uno', toast: `${player.name} shouted UNO!` });
+        }
+      }
+
+      function onCatchUno() {
+        const viewIdx = getViewingPlayerIdx();
+        const oppIdx = 1 - viewIdx;
+        if (state.vulnerableUnoPlayer !== oppIdx) return;
+        if (state.mode === 'online' && net.role === 'guest') {
+          sendToHost({ type: 'ACTION', action: 'CATCH_UNO' });
+          return;
+        }
+
+        const culprit = state.players[oppIdx];
+        culprit.hand.push(...drawFromDeck(2));
+        culprit.calledUno = false;
+        state.vulnerableUnoPlayer = null;
+        SFX.penalty();
+        state.statusText = `CAUGHT! ${culprit.name} forgot to shout UNO and draws 2 penalty cards!`;
+        showToast(`${culprit.name} caught! +2 penalty cards`);
+        render();
+        syncOnlineState({ sfx: 'penalty', toast: `${culprit.name} caught! +2 penalty cards` });
+      }
+
+      function sortActiveHand() {
+        if (state.mode === 'online' && net.role === 'guest') {
+          SFX.drawCard();
+          sendToHost({ type: 'ACTION', action: 'SORT_HAND' });
+          return;
+        }
+        const viewIdx = getViewingPlayerIdx();
+        const colorOrder = { red: 0, yellow: 1, green: 2, blue: 3, wild: 4 };
+        const valueOrder = {
+          '0': 0, '1': 1, '2': 2, '3': 3, '4': 4, '5': 5, '6': 6, '7': 7, '8': 8, '9': 9,
+          skip: 10, reverse: 11, draw2: 12, wild: 13, wild4: 14
+        };
+        state.players[viewIdx].hand.sort((a, b) => {
+          if (colorOrder[a.color] !== colorOrder[b.color]) return colorOrder[a.color] - colorOrder[b.color];
+          return valueOrder[a.value] - valueOrder[b.value];
+        });
+        SFX.drawCard();
+        render();
+      }
+
+      // --- Handoff & Smart AI ---
+      function maybeTriggerHandoffOrAi(turnChanged) {
+        if (state.roundOver) return;
+
+        // Pass & Play Privacy Handoff
+        if (state.mode === 'pvp' && turnChanged && state.privacyScreen) {
+          state.busy = true;
+          const nextPlayer = state.players[state.currentPlayer];
+          el.handoffTitle.textContent = `Pass to ${nextPlayer.name}`;
+          el.handoffSub.textContent = `It's ${nextPlayer.name}'s turn. Tap below when ready to view your hand.`;
+          el.modalHandoff.classList.remove('hidden');
+          return;
+        }
+
+        // Smart AI Turn
+        if (state.mode === 'ai' && state.currentPlayer === 1) {
+          state.busy = true;
+          state.aiTimer = setTimeout(() => {
+            state.busy = false;
+            runAiTurn();
+          }, 900);
+        }
+      }
+
+      function pickBestAiColor(hand) {
+        const counts = { red: 0, yellow: 0, green: 0, blue: 0 };
+        hand.forEach(c => { if (counts[c.color] !== undefined) counts[c.color]++; });
+        return COLORS.reduce((best, c) => counts[c] > counts[best] ? c : best, 'red');
+      }
+
+      function runAiTurn() {
+        if (state.roundOver || state.currentPlayer !== 1) return;
+
+        // AI catches human if human forgot UNO!
+        if (state.vulnerableUnoPlayer === 0 && Math.random() < 0.78) {
+          const human = state.players[0];
+          human.hand.push(...drawFromDeck(2));
+          human.calledUno = false;
+          state.vulnerableUnoPlayer = null;
+          SFX.penalty();
+          showToast(`${state.players[1].name} caught you forgetting UNO! (+2)`);
+        }
+
+        const ai = state.players[1];
+        const playable = ai.hand.filter(c => canPlayCard(c));
+
+        if (playable.length === 0) {
+          performDraw(1);
+          return;
+        }
+
+        // Prefer non-wild action cards (extra turn in 2P!), then high-point colored cards, then Wild, then Wild +4
+        const nonWild = playable.filter(c => c.type !== 'wild');
+        let chosen;
+        if (nonWild.length > 0) {
+          const actions = nonWild.filter(c => c.type === 'action');
+          if (actions.length > 0) {
+            chosen = actions[0];
+          } else {
+            nonWild.sort((a, b) => cardPoints(b) - cardPoints(a));
+            chosen = nonWild[0];
+          }
+        } else {
+          const simpleWild = playable.find(c => c.value === 'wild');
+          chosen = simpleWild || playable[0];
+        }
+
+        // AI shouts UNO 85% of the time when playing down to 1 card (15% chance human can catch it!)
+        if (ai.hand.length === 2 && Math.random() < 0.85) {
+          ai.calledUno = true;
+          SFX.uno();
+          showToast(`${ai.name} shouted UNO!`);
+        }
+
+        playCard(1, chosen);
+      }
+
+      // --- Round Finish & Scoring ---
+      function finishRound(winnerIdx) {
+        state.roundOver = true;
+        state.busy = false;
+        clearTimeout(state.aiTimer);
+
+        const winner = state.players[winnerIdx];
+        const loser = state.players[1 - winnerIdx];
+        const earned = loser.hand.reduce((sum, c) => sum + cardPoints(c), 0);
+        winner.score += earned;
+
+        SFX.win();
+        render();
+
+        const isMatchWin = winner.score >= TARGET_SCORE;
+        el.winnerTitle.textContent = isMatchWin
+          ? `${winner.name} Wins the Match!`
+          : `${winner.name} Wins Round ${state.round}!`;
+        el.winnerPoints.textContent = `+${earned} points from ${loser.name}'s ${loser.hand.length} remaining cards`;
+
+        el.roP1Name.textContent = state.players[0].name;
+        el.roP1Score.textContent = `${state.players[0].score} pts`;
+        el.roP2Name.textContent = state.players[1].name;
+        el.roP2Score.textContent = `${state.players[1].score} pts`;
+
+        el.btnNextRound.classList.toggle('hidden', isMatchWin);
+        el.modalRoundOver.classList.remove('hidden');
+        syncOnlineState({
+          sfx: 'win',
+          roundOverInfo: {
+            title: el.winnerTitle.textContent,
+            pointsText: el.winnerPoints.textContent,
+            isMatchWin
+          }
+        });
+      }
+
+      // --- Event Listeners ---
+      function selectSetupMode(mode) {
+        state.mode = mode;
+        const activeCls = 'mode-opt p-2.5 rounded-xl border-2 border-amber-400 bg-amber-400/15 text-left transition';
+        const idleCls = 'mode-opt p-2.5 rounded-xl border-2 border-white/15 bg-white/5 hover:bg-white/10 text-left transition';
+        el.modePvp.className = mode === 'pvp' ? activeCls : idleCls;
+        el.modeAi.className = mode === 'ai' ? activeCls : idleCls;
+        el.modeOnline.className = mode === 'online'
+          ? 'mode-opt p-2.5 rounded-xl border-2 border-emerald-400 bg-emerald-400/15 text-left transition'
+          : idleCls;
+
+        el.localSetupFields.classList.toggle('hidden', mode === 'online');
+        el.onlineSetupFields.classList.toggle('hidden', mode !== 'online');
+
+        if (mode === 'pvp') {
+          el.labelP2.textContent = 'Player 2 Name';
+          el.inputP2.value = 'Player 2';
+          el.privacyOptionRow.classList.remove('hidden');
+        } else if (mode === 'ai') {
+          el.labelP2.textContent = 'AI Opponent Name';
+          el.inputP2.value = 'UNO Bot';
+          el.privacyOptionRow.classList.add('hidden');
+        }
+      }
+
+      el.modePvp.addEventListener('click', () => { cleanupNetwork(); selectSetupMode('pvp'); });
+      el.modeAi.addEventListener('click', () => { cleanupNetwork(); selectSetupMode('ai'); });
+      el.modeOnline.addEventListener('click', () => selectSetupMode('online'));
+
+      function switchOnlineTab(tab) {
+        clearOnlineError();
+        const activeTab = 'py-2 rounded-lg bg-emerald-500/20 border border-emerald-400 text-emerald-200 text-xs font-bold transition';
+        const idleTab = 'py-2 rounded-lg bg-white/5 border border-white/15 text-slate-300 hover:bg-white/10 text-xs font-bold transition';
+        el.tabHostRoom.className = tab === 'host' ? activeTab : idleTab;
+        el.tabJoinRoom.className = tab === 'join' ? activeTab : idleTab;
+        el.panelHostRoom.classList.toggle('hidden', tab !== 'host');
+        el.panelJoinRoom.classList.toggle('hidden', tab !== 'join');
+      }
+
+      el.tabHostRoom.addEventListener('click', () => switchOnlineTab('host'));
+      el.tabJoinRoom.addEventListener('click', () => switchOnlineTab('join'));
+      el.btnCreateRoom.addEventListener('click', createOnlineRoom);
+      el.btnJoinRoom.addEventListener('click', joinOnlineRoom);
+
+      el.btnCopyCode.addEventListener('click', () => {
+        if (net.roomCode) copyTextSafe(net.roomCode, 'Room code copied!');
+      });
+
+      el.btnCopyLink.addEventListener('click', () => {
+        if (!net.roomCode) return;
+        const base = window.location.origin + window.location.pathname;
+        const inviteUrl = `${base}?room=${net.roomCode}`;
+        copyTextSafe(inviteUrl, 'Invite link copied! Send it to Player 2.');
+      });
+
+      el.btnStartMatch.addEventListener('click', startNewMatch);
+      el.btnDrawPile.addEventListener('click', onDrawClick);
+      el.btnKeepPass.addEventListener('click', onKeepAndPass);
+      el.btnUno.addEventListener('click', onShoutUno);
+      el.btnCatchUno.addEventListener('click', onCatchUno);
+      el.btnSortHand.addEventListener('click', sortActiveHand);
+
+      el.btnRevealHand.addEventListener('click', () => {
+        el.modalHandoff.classList.add('hidden');
+        state.busy = false;
+        render();
+      });
+
+      document.querySelectorAll('.color-choice').forEach(btn => {
+        btn.addEventListener('click', () => resolveWildColor(btn.dataset.color));
+      });
+
+      el.btnAcceptW4.addEventListener('click', () => {
+        if (state.mode === 'online' && net.role === 'guest') {
+          sendToHost({ type: 'ACTION', action: 'WILD4_DECISION', challenge: false });
+          return;
+        }
+        resolveWild4Challenge(false);
+        syncOnlineState();
+      });
+      el.btnChallengeW4.addEventListener('click', () => {
+        if (state.mode === 'online' && net.role === 'guest') {
+          sendToHost({ type: 'ACTION', action: 'WILD4_DECISION', challenge: true });
+          return;
+        }
+        resolveWild4Challenge(true);
+      });
+      el.btnChallengeContinue.addEventListener('click', () => {
+        if (state.mode === 'online' && net.role === 'guest') {
+          sendToHost({ type: 'ACTION', action: 'WILD4_CONTINUE' });
+          return;
+        }
+        finalizeHumanChallengeModal();
+        syncOnlineState();
+      });
+
+      el.btnNextRound.addEventListener('click', () => {
+        if (state.mode === 'online' && net.role === 'guest') {
+          sendToHost({ type: 'ACTION', action: 'NEXT_ROUND' });
+          return;
+        }
+        el.modalRoundOver.classList.add('hidden');
+        state.round++;
+        startRound();
+        syncOnlineState();
+      });
+
+      el.btnRestartMatch.addEventListener('click', () => {
+        el.modalRoundOver.classList.add('hidden');
+        el.modalSetup.classList.remove('hidden');
+      });
+
+      el.btnNewGame.addEventListener('click', () => {
+        clearTimeout(state.aiTimer);
+        el.modalSetup.classList.remove('hidden');
+      });
+
+      el.btnRules.addEventListener('click', () => el.modalRules.classList.remove('hidden'));
+      el.btnCloseRules.addEventListener('click', () => el.modalRules.classList.add('hidden'));
+      el.modalRules.addEventListener('click', (e) => {
+        if (e.target === el.modalRules) el.modalRules.classList.add('hidden');
+      });
+
+      el.btnSound.addEventListener('click', () => {
+        soundEnabled = !soundEnabled;
+        el.soundIcon.textContent = soundEnabled ? '🔊' : '🔇';
+        el.soundText.textContent = soundEnabled ? 'Sound' : 'Muted';
+      });
+
+      // Keyboard Shortcuts
+      document.addEventListener('keydown', (e) => {
+        if (e.target.tagName === 'INPUT') return;
+        if (!el.modalHandoff.classList.contains('hidden') && (e.key === 'Enter' || e.key === ' ')) {
+          e.preventDefault();
+          el.btnRevealHand.click();
+          return;
+        }
+        if (e.key.toLowerCase() === 'd') onDrawClick();
+        if (e.key.toLowerCase() === 'u') onShoutUno();
+      });
+
+      // Initial background preview render so the table looks rich behind the setup modal
+      state.deck = buildDeck();
+      state.players[0].hand = drawFromDeck(7);
+      state.players[1].hand = drawFromDeck(7);
+      const previewTop = state.deck.find(c => c.type === 'number') || state.deck[0];
+      state.discard = [previewTop];
+      state.activeColor = previewTop.color;
+      state.statusText = 'Choose your mode to begin!';
+      render();
+
+      // Auto-open Join Room if opened via an invite link (?room=XXXXXX)
+      try {
+        const params = new URLSearchParams(window.location.search);
+        const roomParam = params.get('room');
+        if (roomParam) {
+          selectSetupMode('online');
+          switchOnlineTab('join');
+          el.inputRoomCode.value = roomParam.toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 8);
+          el.inputOnlineName.value = 'Player 2';
+        }
+      } catch (e) {}
+    })();
+  </script>
+</body>
+</html>
